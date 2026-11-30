@@ -1,0 +1,86 @@
+name: Nightly
+
+# Every push to `develop` produces an installable snapshot of all platforms and
+# publishes it as the single, rolling `nightly` pre-release.
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Concurrency is set per job, not for the whole run, on purpose:
+#  * building is cancelled as soon as a newer push arrives (it is wasted work);
+#  * publishing is never cancelled once started, only queued, so the release
+#    cannot be left half-updated by a superseded run.
+jobs:
+  meta:
+    name: Version label
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: github.ref == 'refs/heads/develop'
+    outputs:
+      label: ${{ steps.label.outputs.label }}
+      date: ${{ steps.label.outputs.date }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compute the label
+        id: label
+        run: |
+          version="$(scripts/workspace-version.sh)"
+          day="$(date -u +%Y%m%d)"
+          echo "label=${version}-nightly.${day}.${GITHUB_SHA::7}" | tee -a "$GITHUB_OUTPUT"
+          echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    needs: meta
+    concurrency:
+      group: nightly-build
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/build.yml
+    with:
+      version-label: ${{ needs.meta.outputs.label }}
+    secrets: inherit
+
+  publish:
+    name: Publish pre-release
+    needs: [meta, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: nightly-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      # Only the publishing script is needed, and the token is not left on
+      # disk (persist-credentials: false); the script talks to the API with
+      # GH_TOKEN from the step environment.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: dist
+
+      - name: Publish the nightly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: develop
+          SHA: ${{ github.sha }}
+          VERSION_LABEL: ${{ needs.meta.outputs.label }}
+          BUILD_DATE: ${{ needs.meta.outputs.date }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: scripts/publish-nightly.sh dist

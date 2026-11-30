@@ -1,0 +1,83 @@
+# cargo-deny configuration: dependency audit run in CI (`cargo-deny --locked check`)
+# and by `scripts/check.sh`. Docs: https://embarkstudios.github.io/cargo-deny/
+
+[graph]
+# Audit what actually ships: the five release targets (see packaging/README.md),
+# not wasm, BSD or other platforms that gpui's tree also mentions.
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-pc-windows-msvc",
+]
+all-features = true
+
+[advisories]
+version = 2
+db-urls = ["https://github.com/rustsec/advisory-db"]
+# A yanked release is a release its author withdrew: fail.
+yanked = "deny"
+# Vulnerabilities always fail. "Unmaintained" is only enforced for crates the
+# workspace depends on directly: transitive ones (mostly inside gpui) are not
+# ours to replace and are reported as warnings.
+unmaintained = "workspace"
+ignore = [
+  # Add { id = "RUSTSEC-YYYY-NNNN", reason = "why this does not apply" } here,
+  # never a bare id.
+]
+
+[licenses]
+version = 2
+# Permissive licences only. Dual-licensed crates (for example "MIT OR LGPL-2.1-or-later")
+# pass when at least one alternative is on this list, so copyleft options in
+# an OR expression do not need to be allowed.
+allow = [
+  "MIT",
+  "MIT-0",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "0BSD",
+  "Unlicense",
+  "CC0-1.0",
+  "BSL-1.0",
+  "Unicode-3.0",
+  # Licence of the Mozilla CA/root data bundled by webpki-roots.
+  "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.93
+# File-level copyleft (MPL-2.0) is acceptable for unmodified crates, but only
+# knowingly: each crate that needs it is listed here, so a new MPL dependency
+# fails the audit until someone looks at it.
+exceptions = [
+  { crate = "dwrote", allow = ["MPL-2.0"] },
+  { crate = "option-ext", allow = ["MPL-2.0"] },
+  # Build-time only (header generation); never linked into a binary.
+  { crate = "cbindgen", allow = ["MPL-2.0"] },
+]
+
+[bans]
+# GPUI's tree legitimately carries several versions of some crates; they are
+# listed (not fatal) so growth is visible.
+multiple-versions = "warn"
+# `*` version requirements would defeat --locked reproducibility reasoning.
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+deny = [
+  # TLS is rustls; a second TLS stack (and its C dependency) is not wanted.
+  { crate = "openssl" },
+  { crate = "openssl-sys" },
+  { crate = "native-tls" },
+]
+
+[sources]
+# Everything comes from crates.io: no git dependencies, no alternate registries.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

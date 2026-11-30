@@ -1,0 +1,64 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Please do **not** attach real invoices or
+        spreadsheets that contain personal or financial data: describe or redact them, or reproduce
+        with a synthetic document. For security problems, use a private security advisory instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Parsek and choose a workbook with columns ...
+        2. Drop a PDF that ...
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: frontend
+    attributes:
+      label: Front end
+      options: [Desktop app (parsek), Command line (parsek-cli)]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `parsek-cli --version`, or the nightly build name (for example `0.0.0-nightly.20260101.abc1234`).
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS (Apple silicon), macOS (Intel), Windows, Linux (x86_64), Linux (aarch64)]
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version and hardware
+      description: For example "macOS 15.2, M2, 16 GB" or "Ubuntu 24.04, Ryzen 5, 32 GB, no GPU".
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: Which model was selected in Parsek, if the problem involves extraction.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error message
+      description: Paste any error text shown by the app or CLI. Remove personal data first.
+      render: text

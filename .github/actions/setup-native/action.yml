@@ -1,0 +1,33 @@
+name: Set up native build prerequisites
+description: >
+  Installs or verifies what compiling llama.cpp (cmake, a C/C++ toolchain,
+  libclang for bindgen) and GPUI needs on the current runner.
+runs:
+  using: composite
+  steps:
+    - name: Install Linux packages
+      if: runner.os == 'Linux'
+      shell: bash
+      run: scripts/install-linux-deps.sh
+
+    - name: Locate libclang (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        # bindgen needs libclang.dll. The runner image ships LLVM here.
+        llvm_bin='C:\Program Files\LLVM\bin'
+        if [ ! -f "$llvm_bin/libclang.dll" ]; then
+          echo "::error::libclang.dll not found in $llvm_bin; install LLVM or point LIBCLANG_PATH at it"
+          exit 1
+        fi
+        echo "LIBCLANG_PATH=$llvm_bin" >> "$GITHUB_ENV"
+
+    - name: Verify toolchain prerequisites
+      shell: bash
+      run: |
+        cmake --version | head -n 1
+        case "$RUNNER_OS" in
+          macOS) xcrun --show-sdk-version ;;
+          Linux) cc --version | head -n 1; clang --version | head -n 1 ;;
+          Windows) echo "MSVC toolchain is provided by the runner image" ;;
+        esac
