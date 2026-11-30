@@ -1,0 +1,96 @@
+{
+  "retrieved": "2026-11-30",
+  "models": [
+    {
+      "id": "qwen3.5-4b-q4_k_m",
+      "name": "Qwen3.5 4B",
+      "description": "Small and fast, trained on 201 languages and dialects; the default choice for 8 GB machines.",
+      "parameters": "4B",
+      "quantization": "Q4_K_M",
+      "size_bytes": 3032091584,
+      "sha256": "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14",
+      "url": "https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf",
+      "license": "apache-2.0",
+      "homepage": "https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF",
+      "context_tokens": 262144
+    },
+    {
+      "id": "granite-4.2-3b-q4_k_m",
+      "name": "IBM Granite 4.2 3B",
+      "description": "IBM's compact 3B instruct model, with structured output in its training mix and 12 officially supported languages; the lightest and fastest option, best with simple invoices and English column headers (in a small synthetic check it left some columns empty when the headers were in another language).",
+      "parameters": "3B",
+      "quantization": "Q4_K_M",
+      "size_bytes": 2244011552,
+      "sha256": "e0406663965846ae22a403456eb826ccce5f450840491f71952f18a7cb78e7d5",
+      "url": "https://huggingface.co/ibm-granite/granite-4.2-3b-GGUF/resolve/c40945d71cd90f249a56985e8155551a9188dc30/granite-4.2-3b-Q4_K_M.gguf",
+      "license": "apache-2.0",
+      "homepage": "https://huggingface.co/ibm-granite/granite-4.2-3b-GGUF",
+      "context_tokens": 131072
+    },
+    {
+      "id": "qwen3.5-9b-q4_k_m",
+      "name": "Qwen3.5 9B",
+      "description": "Larger sibling of the 4B model: slower, but more headroom for messy layouts and less common languages; suits 16 GB machines.",
+      "parameters": "9B",
+      "quantization": "Q4_K_M",
+      "size_bytes": 5680522464,
+      "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf",
+      "license": "apache-2.0",
+      "homepage": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF",
+      "context_tokens": 262144
+    },
+    {
+      "id": "granite-4.2-8b-q4_k_m",
+      "name": "IBM Granite 4.2 8B",
+      "description": "IBM's mid-size instruct model, with structured output in its training mix and 12 officially supported languages; suits 16 GB machines.",
+      "parameters": "8B",
+      "quantization": "Q4_K_M",
+      "size_bytes": 5347917952,
+      "sha256": "16a9369d0805f80b7377d25d87f937a90c05dc04ad79173a52001e42c9aab311",
+      "url": "https://huggingface.co/ibm-granite/granite-4.2-8b-GGUF/resolve/93f3f6a8938ee922b784cf4e5b4203cd3428df8f/granite-4.2-8b-Q4_K_M.gguf",
+      "license": "apache-2.0",
+      "homepage": "https://huggingface.co/ibm-granite/granite-4.2-8b-GGUF",
+      "context_tokens": 131072
+    },
+    {
+      "id": "gemma-4-12b-it-qat-q4_0",
+      "name": "Gemma 4 12B (QAT)",
+      "description": "Google's quantization-aware-trained 4-bit build, pre-trained on 140+ languages and built for document understanding; suits 16 GB machines.",
+      "parameters": "12B",
+      "quantization": "Q4_0",
+      "size_bytes": 6975879296,
+      "sha256": "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b",
+      "url": "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf",
+      "license": "apache-2.0",
+      "homepage": "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf",
+      "context_tokens": 262144
+    },
+    {
+      "id": "qwen3.8-27b-q4_k_m",
+      "name": "Qwen3.8 27B",
+      "description": "The largest dense model in the catalogue, for long or unusual documents; needs a 32 GB machine and is the slowest option.",
+      "parameters": "27B",
+      "quantization": "Q4_K_M",
+      "size_bytes": 19403684480,
+      "sha256": "d15d4b6de55f662ac40e867702d31afe738d032fa06b829b2b1a21a49d4a48ee",
+      "url": "https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/resolve/c1869413dece09109e55b7dcc2c77ef382b0d0bd/Qwen3.8-27B-Q4_K_M.gguf",
+      "license": "apache-2.0",
+      "homepage": "https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF",
+      "context_tokens": 262144
+    },
+    {
+      "id": "gemma-4-26b-a4b-it-qat-q4_0",
+      "name": "Gemma 4 26B A4B (QAT)",
+      "description": "Mixture-of-experts: only about 4B parameters are active per token, so it runs much faster than a dense model of its size, but all weights must fit in memory (32 GB machines).",
+      "parameters": "26B (4B active)",
+      "quantization": "Q4_0",
+      "size_bytes": 14439363584,
+      "sha256": "3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d",
+      "url": "https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf/resolve/d1c082be9cf3c8a514acf63b8761f4b41935842e/gemma-4-26B_q4_0-it.gguf",
+      "license": "apache-2.0",
+      "homepage": "https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf",
+      "context_tokens": 262144
+    }
+  ]
+}

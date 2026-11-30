@@ -1,0 +1,25 @@
+[package]
+name = "parsek"
+description = "Parsek desktop application: drop PDF invoices, get spreadsheet rows."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gpui-kit = { workspace = true }
+log = { workspace = true }
+parsek-core = { workspace = true }
+
+# Embeds the icon and version information into the Windows executable (see
+# build.rs). Cargo evaluates a target-specific build-dependency against the
+# host the build script runs on, so only Windows hosts download and compile it.
+[target.'cfg(windows)'.build-dependencies]
+winresource = { workspace = true }

@@ -1,0 +1,12 @@
+# Shared libraries the headless CLI may list as DIRECT dependencies. It links
+# llama.cpp (C++) but no windowing or audio stack. See allowed-libs-gui.txt.
+linux-vdso.so.1
+ld-linux-*.so.*
+libc.so.6
+libm.so.6
+libdl.so.2
+libpthread.so.0
+librt.so.1
+libutil.so.1
+libgcc_s.so.1
+libstdc++.so.6

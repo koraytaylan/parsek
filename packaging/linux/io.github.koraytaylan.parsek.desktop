@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Parsek
+GenericName=Invoice Extractor
+Comment=Turn PDF invoices into spreadsheet rows with a local model
+Exec=parsek %F
+Icon=io.github.koraytaylan.parsek
+Terminal=false
+Categories=Office;Finance;
+Keywords=invoice;bill;pdf;xlsx;spreadsheet;extract;
+MimeType=application/pdf;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;
+StartupWMClass=io.github.koraytaylan.parsek

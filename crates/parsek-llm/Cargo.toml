@@ -1,0 +1,31 @@
+[package]
+name = "parsek-llm"
+description = "Local inference runtime for GGUF models, built on llama.cpp."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# Opt-in GPU backends, forwarded to llama.cpp. Each needs the vendor SDK at
+# build time; see BUILD.md. Metal is always enabled on Apple Silicon.
+vulkan = ["llama-cpp-2/vulkan"]
+cuda = ["llama-cpp-2/cuda"]
+rocm = ["llama-cpp-2/rocm"]
+# Link libstdc++ statically on Linux (portable release binaries).
+static-stdcxx = ["llama-cpp-2/static-stdcxx"]
+
+[dependencies]
+llama-cpp-2 = { workspace = true }
+llama-cpp-sys-2 = { workspace = true }
+log = { workspace = true }
+minijinja = { workspace = true }
+minijinja-contrib = { workspace = true }

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.koraytaylan.parsek</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>Parsek</name>
+  <summary>Turn PDF invoices into spreadsheet rows with a local model</summary>
+  <developer id="io.github.koraytaylan">
+    <name>Parsek contributors</name>
+  </developer>
+  <description>
+    <p>
+      Parsek reads PDF invoices and bills with an open language model that runs entirely on your
+      computer, and appends the extracted data as new rows to an XLSX workbook you choose.
+    </p>
+    <p>
+      The column headers of your workbook define what is extracted, so there is nothing to
+      configure. Nothing leaves your machine except the one-time download of a model.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.koraytaylan.parsek.desktop</launchable>
+  <url type="homepage">https://github.com/koraytaylan/parsek</url>
+  <url type="bugtracker">https://github.com/koraytaylan/parsek/issues</url>
+  <url type="vcs-browser">https://github.com/koraytaylan/parsek</url>
+  <provides>
+    <binary>parsek</binary>
+    <binary>parsek-cli</binary>
+  </provides>
+  <categories>
+    <category>Office</category>
+    <category>Finance</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@" type="development"/>
+  </releases>
+</component>

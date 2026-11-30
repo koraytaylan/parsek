@@ -1,0 +1,80 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+# The version stays at 0.0.0 until the maintainer says otherwise.
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/koraytaylan/parsek"
+homepage = "https://github.com/koraytaylan/parsek"
+authors = ["Parsek contributors"]
+publish = false
+
+[workspace.dependencies]
+# Workspace crates.
+parsek-pdf = { path = "crates/parsek-pdf" }
+parsek-xlsx = { path = "crates/parsek-xlsx" }
+parsek-models = { path = "crates/parsek-models" }
+parsek-llm = { path = "crates/parsek-llm" }
+parsek-extract = { path = "crates/parsek-extract" }
+parsek-core = { path = "crates/parsek-core" }
+
+# Third-party crates. Every entry here is a deliberate choice; see
+# docs/DEPENDENCIES.md for the rationale behind each one.
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+log = "0.4"
+# parsek-xlsx
+quick-xml = "0.42"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# parsek-models
+# Blocking HTTP client. TLS trust comes from the operating system (so corporate
+# TLS-inspecting proxies work); no gzip because model files are served raw and
+# must support byte ranges. See crates/parsek-models/src/http.rs.
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
+sha2 = { version = "0.11", default-features = false }
+# parsek-llm
+llama-cpp-2 = { version = "0.1.161", default-features = false, features = ["common"] }
+llama-cpp-sys-2 = { version = "0.1.161", default-features = false, features = ["common"] }
+minijinja = { version = "3.1", default-features = false, features = ["builtins", "macros", "loop_controls", "adjacent_loop_items", "json", "fuel"] }
+minijinja-contrib = { version = "3.1", default-features = false, features = ["pycompat"] }
+# parsek (desktop app)
+# 0.12.0 depends on a gpui-pre snapshot that uses an unstable std API and does
+# not build on stable Rust; see docs/DEPENDENCIES.md before bumping.
+gpui-kit = "0.11.0"
+winresource = { version = "0.1.34", default-features = false }
+# parsek-pdf
+hayro-syntax = { version = "0.9", default-features = false, features = ["std"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+debug = false
+
+# Third-party code is optimized even in development builds: an unoptimized
+# llama.cpp or text shaper makes the application unusable for real testing.
+[profile.dev.package."*"]
+opt-level = 3
+debug = false

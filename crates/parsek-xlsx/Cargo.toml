@@ -1,0 +1,18 @@
+[package]
+name = "parsek-xlsx"
+description = "Lossless inspection of, and row appends to, XLSX workbooks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+quick-xml.workspace = true
+zip.workspace = true

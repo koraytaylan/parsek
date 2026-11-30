@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Parsek</title>
+  <desc>A page whose lines of text turn into table rows.</desc>
+  <!-- Tile -->
+  <rect x="24" y="24" width="976" height="976" rx="224" fill="#1b2559"/>
+  <!-- Page with a folded corner -->
+  <rect x="212" y="124" width="600" height="776" rx="52" fill="#f6f7fc"/>
+  <polygon points="652,124 812,124 812,284" fill="#1b2559"/>
+  <polygon points="652,124 652,284 812,284" fill="#c3c9ea"/>
+  <!-- Lines of text... -->
+  <rect x="292" y="340" width="440" height="60" rx="30" fill="#aab3dc"/>
+  <rect x="292" y="432" width="320" height="60" rx="30" fill="#aab3dc"/>
+  <!-- ...that become a table: header, two rows, and the newly appended row -->
+  <rect x="292" y="548" width="144" height="72" rx="18" fill="#ffb703"/>
+  <rect x="448" y="548" width="168" height="72" rx="18" fill="#ffb703"/>
+  <rect x="628" y="548" width="104" height="72" rx="18" fill="#ffb703"/>
+  <rect x="292" y="644" width="144" height="72" rx="18" fill="#4c6fff"/>
+  <rect x="448" y="644" width="168" height="72" rx="18" fill="#4c6fff"/>
+  <rect x="628" y="644" width="104" height="72" rx="18" fill="#4c6fff"/>
+  <rect x="292" y="740" width="144" height="72" rx="18" fill="#12d6a0"/>
+  <rect x="448" y="740" width="168" height="72" rx="18" fill="#12d6a0"/>
+  <rect x="628" y="740" width="104" height="72" rx="18" fill="#12d6a0"/>
+</svg>

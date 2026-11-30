@@ -1,0 +1,818 @@
+//! Single-byte font encodings and glyph-name resolution.
+//!
+//! Simple fonts map one-byte codes to glyphs through a base encoding
+//! (Standard, `WinAnsi` or `MacRoman`), optionally patched by a `/Differences`
+//! array of glyph names. When a font has no `ToUnicode` `CMap`, the glyph name
+//! is the only route to Unicode, so this module embeds a compact subset of
+//! the Adobe Glyph List covering Latin (including Turkish and the rest of
+//! Latin Extended-A), Greek and Cyrillic plus common typographic symbols,
+//! and understands the `uniXXXX` / `uXXXX` naming conventions.
+
+/// A base encoding for simple fonts (ISO 32000-2, Annex D).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BaseEncoding {
+    /// Adobe `StandardEncoding`, the built-in encoding of most Type 1 fonts.
+    Standard,
+    /// `WinAnsiEncoding` (Windows code page 1252).
+    WinAnsi,
+    /// `MacRomanEncoding`.
+    MacRoman,
+}
+
+impl BaseEncoding {
+    /// The encoding named by a PDF `/Encoding` or `/BaseEncoding` name.
+    pub(crate) fn from_name(name: &[u8]) -> Option<Self> {
+        match name {
+            b"StandardEncoding" => Some(Self::Standard),
+            b"WinAnsiEncoding" => Some(Self::WinAnsi),
+            b"MacRomanEncoding" => Some(Self::MacRoman),
+            _ => None,
+        }
+    }
+
+    /// The character a code stands for, if the encoding defines one.
+    pub(crate) fn char(self, code: u8) -> Option<char> {
+        let c = match (self, code) {
+            (_, 0..=0x1F | 0x7F) | (Self::Standard, 0x80..=0x9F) => '\0',
+            (Self::Standard, b'\'') => '\u{2019}',
+            (Self::Standard, b'`') => '\u{2018}',
+            (_, 0x20..=0x7E) | (Self::WinAnsi, 0xA0..=0xFF) => char::from(code),
+            (Self::Standard, 0xA0..=0xFF) => STANDARD_HIGH[usize::from(code - 0xA0)],
+            (Self::WinAnsi, 0x80..=0x9F) => WIN_ANSI_HIGH[usize::from(code - 0x80)],
+            (Self::MacRoman, 0x80..=0xFF) => MAC_ROMAN_HIGH[usize::from(code - 0x80)],
+        };
+        (c != '\0').then_some(c)
+    }
+}
+
+/// `StandardEncoding` codes `0xA0..=0xFF` (`\0` = undefined).
+const STANDARD_HIGH: [char; 96] = [
+    '\0', '\u{00A1}', '\u{00A2}', '\u{00A3}', '\u{2044}', '\u{00A5}', '\u{0192}', '\u{00A7}',
+    '\u{00A4}', '\u{0027}', '\u{201C}', '\u{00AB}', '\u{2039}', '\u{203A}', '\u{FB01}', '\u{FB02}',
+    '\0', '\u{2013}', '\u{2020}', '\u{2021}', '\u{00B7}', '\0', '\u{00B6}', '\u{2022}', '\u{201A}',
+    '\u{201E}', '\u{201D}', '\u{00BB}', '\u{2026}', '\u{2030}', '\0', '\u{00BF}', '\0', '\u{0060}',
+    '\u{00B4}', '\u{02C6}', '\u{02DC}', '\u{00AF}', '\u{02D8}', '\u{02D9}', '\u{00A8}', '\0',
+    '\u{02DA}', '\u{00B8}', '\0', '\u{02DD}', '\u{02DB}', '\u{02C7}', '\u{2014}', '\0', '\0', '\0',
+    '\0', '\0', '\0', '\0', '\0', '\0', '\0', '\0', '\0', '\0', '\0', '\0', '\0', '\u{00C6}', '\0',
+    '\u{00AA}', '\0', '\0', '\0', '\0', '\u{0141}', '\u{00D8}', '\u{0152}', '\u{00BA}', '\0', '\0',
+    '\0', '\0', '\0', '\u{00E6}', '\0', '\0', '\0', '\u{0131}', '\0', '\0', '\u{0142}', '\u{00F8}',
+    '\u{0153}', '\u{00DF}', '\0', '\0', '\0', '\0',
+];
+
+/// `WinAnsiEncoding` codes `0x80..=0x9F`; the rest of the upper half is Latin-1.
+const WIN_ANSI_HIGH: [char; 32] = [
+    '\u{20AC}', '\0', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}',
+    '\u{02C6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\0', '\u{017D}', '\0', '\0',
+    '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}', '\u{02DC}',
+    '\u{2122}', '\u{0161}', '\u{203A}', '\u{0153}', '\0', '\u{017E}', '\u{0178}',
+];
+
+/// `MacRomanEncoding` codes `0x80..=0xFF`.
+const MAC_ROMAN_HIGH: [char; 128] = [
+    '\u{00C4}', '\u{00C5}', '\u{00C7}', '\u{00C9}', '\u{00D1}', '\u{00D6}', '\u{00DC}', '\u{00E1}',
+    '\u{00E0}', '\u{00E2}', '\u{00E4}', '\u{00E3}', '\u{00E5}', '\u{00E7}', '\u{00E9}', '\u{00E8}',
+    '\u{00EA}', '\u{00EB}', '\u{00ED}', '\u{00EC}', '\u{00EE}', '\u{00EF}', '\u{00F1}', '\u{00F3}',
+    '\u{00F2}', '\u{00F4}', '\u{00F6}', '\u{00F5}', '\u{00FA}', '\u{00F9}', '\u{00FB}', '\u{00FC}',
+    '\u{2020}', '\u{00B0}', '\u{00A2}', '\u{00A3}', '\u{00A7}', '\u{2022}', '\u{00B6}', '\u{00DF}',
+    '\u{00AE}', '\u{00A9}', '\u{2122}', '\u{00B4}', '\u{00A8}', '\u{2260}', '\u{00C6}', '\u{00D8}',
+    '\u{221E}', '\u{00B1}', '\u{2264}', '\u{2265}', '\u{00A5}', '\u{00B5}', '\u{2202}', '\u{2211}',
+    '\u{220F}', '\u{03C0}', '\u{222B}', '\u{00AA}', '\u{00BA}', '\u{03A9}', '\u{00E6}', '\u{00F8}',
+    '\u{00BF}', '\u{00A1}', '\u{00AC}', '\u{221A}', '\u{0192}', '\u{2248}', '\u{2206}', '\u{00AB}',
+    '\u{00BB}', '\u{2026}', '\u{00A0}', '\u{00C0}', '\u{00C3}', '\u{00D5}', '\u{0152}', '\u{0153}',
+    '\u{2013}', '\u{2014}', '\u{201C}', '\u{201D}', '\u{2018}', '\u{2019}', '\u{00F7}', '\u{25CA}',
+    '\u{00FF}', '\u{0178}', '\u{2044}', '\u{00A4}', '\u{2039}', '\u{203A}', '\u{FB01}', '\u{FB02}',
+    '\u{2021}', '\u{00B7}', '\u{201A}', '\u{201E}', '\u{2030}', '\u{00C2}', '\u{00CA}', '\u{00C1}',
+    '\u{00CB}', '\u{00C8}', '\u{00CD}', '\u{00CE}', '\u{00CF}', '\u{00CC}', '\u{00D3}', '\u{00D4}',
+    '\0', '\u{00D2}', '\u{00DA}', '\u{00DB}', '\u{00D9}', '\u{0131}', '\u{02C6}', '\u{02DC}',
+    '\u{00AF}', '\u{02D8}', '\u{02D9}', '\u{02DA}', '\u{00B8}', '\u{02DD}', '\u{02DB}', '\u{02C7}',
+];
+
+/// Appends the Unicode text of a glyph name to `out`.
+///
+/// Handles names from the embedded glyph list, `uniXXXX[XXXX...]` and
+/// `uXXXX[XX]` names, ligature names joined by `_` (`f_f_i`) and variant
+/// suffixes (`a.sc`, `one.oldstyle`). Returns `false`, leaving `out`
+/// unchanged, when any component is unknown.
+pub(crate) fn push_glyph_name(name: &[u8], out: &mut String) -> bool {
+    let base = name.split(|&b| b == b'.').next().unwrap_or_default();
+    if base.is_empty() {
+        return false;
+    }
+    let start = out.len();
+    for component in base.split(|&b| b == b'_') {
+        if !push_component(component, out) {
+            out.truncate(start);
+            return false;
+        }
+    }
+    true
+}
+
+/// Resolves one `_`-separated component of a glyph name.
+fn push_component(name: &[u8], out: &mut String) -> bool {
+    if let Ok(index) = GLYPH_LIST.binary_search_by(|(n, _)| n.as_bytes().cmp(name))
+        && let Some((_, c)) = GLYPH_LIST.get(index)
+    {
+        out.push(*c);
+        return true;
+    }
+    if let Some(hex) = name.strip_prefix(b"uni") {
+        if hex.is_empty() || hex.len() % 4 != 0 {
+            return false;
+        }
+        let units: Option<Vec<u16>> =
+            hex.chunks(4).map(|h| parse_hex(h).and_then(|v| u16::try_from(v).ok())).collect();
+        let Some(decoded) = units.and_then(|u| String::from_utf16(&u).ok()) else {
+            return false;
+        };
+        out.push_str(&decoded);
+        return true;
+    }
+    if let Some(hex) = name.strip_prefix(b"u")
+        && (4..=6).contains(&hex.len())
+        && let Some(c) = parse_hex(hex).and_then(char::from_u32)
+    {
+        out.push(c);
+        return true;
+    }
+    false
+}
+
+/// Parses up to eight hexadecimal digits.
+fn parse_hex(hex: &[u8]) -> Option<u32> {
+    hex.iter()
+        .try_fold(0u32, |acc, &b| crate::filters::hex_value(b).map(|v| acc << 4 | u32::from(v)))
+}
+
+/// Glyph names and their characters, sorted by name bytes for binary search.
+static GLYPH_LIST: &[(&str, char)] = &[
+    ("A", '\u{0041}'),
+    ("AE", '\u{00C6}'),
+    ("Aacute", '\u{00C1}'),
+    ("Abreve", '\u{0102}'),
+    ("Acircumflex", '\u{00C2}'),
+    ("Adieresis", '\u{00C4}'),
+    ("Agrave", '\u{00C0}'),
+    ("Alpha", '\u{0391}'),
+    ("Alphatonos", '\u{0386}'),
+    ("Amacron", '\u{0100}'),
+    ("Aogonek", '\u{0104}'),
+    ("Aring", '\u{00C5}'),
+    ("Atilde", '\u{00C3}'),
+    ("B", '\u{0042}'),
+    ("Beta", '\u{0392}'),
+    ("C", '\u{0043}'),
+    ("Cacute", '\u{0106}'),
+    ("Ccaron", '\u{010C}'),
+    ("Ccedilla", '\u{00C7}'),
+    ("Ccircumflex", '\u{0108}'),
+    ("Cdot", '\u{010A}'),
+    ("Cdotaccent", '\u{010A}'),
+    ("Chi", '\u{03A7}'),
+    ("D", '\u{0044}'),
+    ("Dcaron", '\u{010E}'),
+    ("Dcroat", '\u{0110}'),
+    ("Delta", '\u{0394}'),
+    ("Dslash", '\u{0110}'),
+    ("E", '\u{0045}'),
+    ("Eacute", '\u{00C9}'),
+    ("Ebreve", '\u{0114}'),
+    ("Ecaron", '\u{011A}'),
+    ("Ecircumflex", '\u{00CA}'),
+    ("Edieresis", '\u{00CB}'),
+    ("Edot", '\u{0116}'),
+    ("Edotaccent", '\u{0116}'),
+    ("Egrave", '\u{00C8}'),
+    ("Emacron", '\u{0112}'),
+    ("Eng", '\u{014A}'),
+    ("Eogonek", '\u{0118}'),
+    ("Epsilon", '\u{0395}'),
+    ("Epsilontonos", '\u{0388}'),
+    ("Eta", '\u{0397}'),
+    ("Etatonos", '\u{0389}'),
+    ("Eth", '\u{00D0}'),
+    ("Euro", '\u{20AC}'),
+    ("F", '\u{0046}'),
+    ("G", '\u{0047}'),
+    ("Gamma", '\u{0393}'),
+    ("Gbreve", '\u{011E}'),
+    ("Gcedilla", '\u{0122}'),
+    ("Gcircumflex", '\u{011C}'),
+    ("Gcommaaccent", '\u{0122}'),
+    ("Gdot", '\u{0120}'),
+    ("Gdotaccent", '\u{0120}'),
+    ("H", '\u{0048}'),
+    ("H22073", '\u{25A1}'),
+    ("Hbar", '\u{0126}'),
+    ("Hcircumflex", '\u{0124}'),
+    ("I", '\u{0049}'),
+    ("IJ", '\u{0132}'),
+    ("Iacute", '\u{00CD}'),
+    ("Ibreve", '\u{012C}'),
+    ("Icircumflex", '\u{00CE}'),
+    ("Idieresis", '\u{00CF}'),
+    ("Idot", '\u{0130}'),
+    ("Idotaccent", '\u{0130}'),
+    ("Igrave", '\u{00CC}'),
+    ("Imacron", '\u{012A}'),
+    ("Iogonek", '\u{012E}'),
+    ("Iota", '\u{0399}'),
+    ("Iotadieresis", '\u{03AA}'),
+    ("Iotatonos", '\u{038A}'),
+    ("Itilde", '\u{0128}'),
+    ("J", '\u{004A}'),
+    ("Jcircumflex", '\u{0134}'),
+    ("K", '\u{004B}'),
+    ("Kappa", '\u{039A}'),
+    ("Kcedilla", '\u{0136}'),
+    ("Kcommaaccent", '\u{0136}'),
+    ("L", '\u{004C}'),
+    ("Lacute", '\u{0139}'),
+    ("Lambda", '\u{039B}'),
+    ("Lcaron", '\u{013D}'),
+    ("Lcedilla", '\u{013B}'),
+    ("Lcommaaccent", '\u{013B}'),
+    ("Ldot", '\u{013F}'),
+    ("Lslash", '\u{0141}'),
+    ("M", '\u{004D}'),
+    ("Mu", '\u{039C}'),
+    ("N", '\u{004E}'),
+    ("Nacute", '\u{0143}'),
+    ("Ncaron", '\u{0147}'),
+    ("Ncedilla", '\u{0145}'),
+    ("Ncommaaccent", '\u{0145}'),
+    ("Ntilde", '\u{00D1}'),
+    ("Nu", '\u{039D}'),
+    ("O", '\u{004F}'),
+    ("OE", '\u{0152}'),
+    ("Oacute", '\u{00D3}'),
+    ("Obreve", '\u{014E}'),
+    ("Ocircumflex", '\u{00D4}'),
+    ("Odblacute", '\u{0150}'),
+    ("Odieresis", '\u{00D6}'),
+    ("Ograve", '\u{00D2}'),
+    ("Ohm", '\u{2126}'),
+    ("Ohungarumlaut", '\u{0150}'),
+    ("Omacron", '\u{014C}'),
+    ("Omega", '\u{03A9}'),
+    ("Omegatonos", '\u{038F}'),
+    ("Omicron", '\u{039F}'),
+    ("Omicrontonos", '\u{038C}'),
+    ("Oslash", '\u{00D8}'),
+    ("Otilde", '\u{00D5}'),
+    ("P", '\u{0050}'),
+    ("Phi", '\u{03A6}'),
+    ("Pi", '\u{03A0}'),
+    ("Psi", '\u{03A8}'),
+    ("Q", '\u{0051}'),
+    ("R", '\u{0052}'),
+    ("Racute", '\u{0154}'),
+    ("Rcaron", '\u{0158}'),
+    ("Rcedilla", '\u{0156}'),
+    ("Rcommaaccent", '\u{0156}'),
+    ("Rho", '\u{03A1}'),
+    ("S", '\u{0053}'),
+    ("Sacute", '\u{015A}'),
+    ("Scaron", '\u{0160}'),
+    ("Scedilla", '\u{015E}'),
+    ("Scircumflex", '\u{015C}'),
+    ("Scommaaccent", '\u{0218}'),
+    ("Sigma", '\u{03A3}'),
+    ("T", '\u{0054}'),
+    ("Tau", '\u{03A4}'),
+    ("Tbar", '\u{0166}'),
+    ("Tcaron", '\u{0164}'),
+    ("Tcedilla", '\u{0162}'),
+    ("Tcommaaccent", '\u{0162}'),
+    ("Theta", '\u{0398}'),
+    ("Thorn", '\u{00DE}'),
+    ("U", '\u{0055}'),
+    ("Uacute", '\u{00DA}'),
+    ("Ubreve", '\u{016C}'),
+    ("Ucircumflex", '\u{00DB}'),
+    ("Udblacute", '\u{0170}'),
+    ("Udieresis", '\u{00DC}'),
+    ("Ugrave", '\u{00D9}'),
+    ("Uhungarumlaut", '\u{0170}'),
+    ("Umacron", '\u{016A}'),
+    ("Uogonek", '\u{0172}'),
+    ("Upsilon", '\u{03A5}'),
+    ("Upsilondieresis", '\u{03AB}'),
+    ("Upsilontonos", '\u{038E}'),
+    ("Uring", '\u{016E}'),
+    ("Utilde", '\u{0168}'),
+    ("V", '\u{0056}'),
+    ("W", '\u{0057}'),
+    ("Wcircumflex", '\u{0174}'),
+    ("X", '\u{0058}'),
+    ("Xi", '\u{039E}'),
+    ("Y", '\u{0059}'),
+    ("Yacute", '\u{00DD}'),
+    ("Ycircumflex", '\u{0176}'),
+    ("Ydieresis", '\u{0178}'),
+    ("Z", '\u{005A}'),
+    ("Zacute", '\u{0179}'),
+    ("Zcaron", '\u{017D}'),
+    ("Zdot", '\u{017B}'),
+    ("Zdotaccent", '\u{017B}'),
+    ("Zeta", '\u{0396}'),
+    ("a", '\u{0061}'),
+    ("aacute", '\u{00E1}'),
+    ("abreve", '\u{0103}'),
+    ("acircumflex", '\u{00E2}'),
+    ("acute", '\u{00B4}'),
+    ("adieresis", '\u{00E4}'),
+    ("ae", '\u{00E6}'),
+    ("afii10017", '\u{0410}'),
+    ("afii10018", '\u{0411}'),
+    ("afii10019", '\u{0412}'),
+    ("afii10020", '\u{0413}'),
+    ("afii10021", '\u{0414}'),
+    ("afii10022", '\u{0415}'),
+    ("afii10023", '\u{0401}'),
+    ("afii10024", '\u{0416}'),
+    ("afii10025", '\u{0417}'),
+    ("afii10026", '\u{0418}'),
+    ("afii10027", '\u{0419}'),
+    ("afii10028", '\u{041A}'),
+    ("afii10029", '\u{041B}'),
+    ("afii10030", '\u{041C}'),
+    ("afii10031", '\u{041D}'),
+    ("afii10032", '\u{041E}'),
+    ("afii10033", '\u{041F}'),
+    ("afii10034", '\u{0420}'),
+    ("afii10035", '\u{0421}'),
+    ("afii10036", '\u{0422}'),
+    ("afii10037", '\u{0423}'),
+    ("afii10038", '\u{0424}'),
+    ("afii10039", '\u{0425}'),
+    ("afii10040", '\u{0426}'),
+    ("afii10041", '\u{0427}'),
+    ("afii10042", '\u{0428}'),
+    ("afii10043", '\u{0429}'),
+    ("afii10044", '\u{042A}'),
+    ("afii10045", '\u{042B}'),
+    ("afii10046", '\u{042C}'),
+    ("afii10047", '\u{042D}'),
+    ("afii10048", '\u{042E}'),
+    ("afii10049", '\u{042F}'),
+    ("afii10050", '\u{0490}'),
+    ("afii10051", '\u{0402}'),
+    ("afii10052", '\u{0403}'),
+    ("afii10053", '\u{0404}'),
+    ("afii10054", '\u{0405}'),
+    ("afii10055", '\u{0406}'),
+    ("afii10056", '\u{0407}'),
+    ("afii10057", '\u{0408}'),
+    ("afii10058", '\u{0409}'),
+    ("afii10059", '\u{040A}'),
+    ("afii10060", '\u{040B}'),
+    ("afii10061", '\u{040C}'),
+    ("afii10062", '\u{040E}'),
+    ("afii10065", '\u{0430}'),
+    ("afii10066", '\u{0431}'),
+    ("afii10067", '\u{0432}'),
+    ("afii10068", '\u{0433}'),
+    ("afii10069", '\u{0434}'),
+    ("afii10070", '\u{0435}'),
+    ("afii10071", '\u{0451}'),
+    ("afii10072", '\u{0436}'),
+    ("afii10073", '\u{0437}'),
+    ("afii10074", '\u{0438}'),
+    ("afii10075", '\u{0439}'),
+    ("afii10076", '\u{043A}'),
+    ("afii10077", '\u{043B}'),
+    ("afii10078", '\u{043C}'),
+    ("afii10079", '\u{043D}'),
+    ("afii10080", '\u{043E}'),
+    ("afii10081", '\u{043F}'),
+    ("afii10082", '\u{0440}'),
+    ("afii10083", '\u{0441}'),
+    ("afii10084", '\u{0442}'),
+    ("afii10085", '\u{0443}'),
+    ("afii10086", '\u{0444}'),
+    ("afii10087", '\u{0445}'),
+    ("afii10088", '\u{0446}'),
+    ("afii10089", '\u{0447}'),
+    ("afii10090", '\u{0448}'),
+    ("afii10091", '\u{0449}'),
+    ("afii10092", '\u{044A}'),
+    ("afii10093", '\u{044B}'),
+    ("afii10094", '\u{044C}'),
+    ("afii10095", '\u{044D}'),
+    ("afii10096", '\u{044E}'),
+    ("afii10097", '\u{044F}'),
+    ("afii10098", '\u{0491}'),
+    ("afii10099", '\u{0452}'),
+    ("afii10100", '\u{0453}'),
+    ("afii10101", '\u{0454}'),
+    ("afii10102", '\u{0455}'),
+    ("afii10103", '\u{0456}'),
+    ("afii10104", '\u{0457}'),
+    ("afii10105", '\u{0458}'),
+    ("afii10106", '\u{0459}'),
+    ("afii10107", '\u{045A}'),
+    ("afii10108", '\u{045B}'),
+    ("afii10109", '\u{045C}'),
+    ("afii10110", '\u{045E}'),
+    ("afii10145", '\u{040F}'),
+    ("afii10146", '\u{0462}'),
+    ("afii10193", '\u{045F}'),
+    ("afii10194", '\u{0463}'),
+    ("afii61352", '\u{2116}'),
+    ("agrave", '\u{00E0}'),
+    ("alpha", '\u{03B1}'),
+    ("alphatonos", '\u{03AC}'),
+    ("amacron", '\u{0101}'),
+    ("ampersand", '\u{0026}'),
+    ("anoteleia", '\u{0387}'),
+    ("aogonek", '\u{0105}'),
+    ("approxequal", '\u{2248}'),
+    ("aring", '\u{00E5}'),
+    ("arrowdown", '\u{2193}'),
+    ("arrowleft", '\u{2190}'),
+    ("arrowright", '\u{2192}'),
+    ("arrowup", '\u{2191}'),
+    ("asciicircum", '\u{005E}'),
+    ("asciitilde", '\u{007E}'),
+    ("asterisk", '\u{002A}'),
+    ("at", '\u{0040}'),
+    ("atilde", '\u{00E3}'),
+    ("b", '\u{0062}'),
+    ("backslash", '\u{005C}'),
+    ("bar", '\u{007C}'),
+    ("beta", '\u{03B2}'),
+    ("blackcircle", '\u{25CF}'),
+    ("braceleft", '\u{007B}'),
+    ("braceright", '\u{007D}'),
+    ("bracketleft", '\u{005B}'),
+    ("bracketright", '\u{005D}'),
+    ("breve", '\u{02D8}'),
+    ("brokenbar", '\u{00A6}'),
+    ("bullet", '\u{2022}'),
+    ("c", '\u{0063}'),
+    ("cacute", '\u{0107}'),
+    ("caron", '\u{02C7}'),
+    ("ccaron", '\u{010D}'),
+    ("ccedilla", '\u{00E7}'),
+    ("ccircumflex", '\u{0109}'),
+    ("cdot", '\u{010B}'),
+    ("cdotaccent", '\u{010B}'),
+    ("cedilla", '\u{00B8}'),
+    ("cent", '\u{00A2}'),
+    ("checkmark", '\u{2713}'),
+    ("chi", '\u{03C7}'),
+    ("circle", '\u{25CB}'),
+    ("circumflex", '\u{02C6}'),
+    ("club", '\u{2663}'),
+    ("colon", '\u{003A}'),
+    ("colonmonetary", '\u{20A1}'),
+    ("comma", '\u{002C}'),
+    ("commaaccent", '\u{0326}'),
+    ("copyright", '\u{00A9}'),
+    ("currency", '\u{00A4}'),
+    ("d", '\u{0064}'),
+    ("dagger", '\u{2020}'),
+    ("daggerdbl", '\u{2021}'),
+    ("dcaron", '\u{010F}'),
+    ("dcroat", '\u{0111}'),
+    ("degree", '\u{00B0}'),
+    ("delta", '\u{03B4}'),
+    ("diamond", '\u{2666}'),
+    ("dieresis", '\u{00A8}'),
+    ("dieresistonos", '\u{0385}'),
+    ("divide", '\u{00F7}'),
+    ("dollar", '\u{0024}'),
+    ("dong", '\u{20AB}'),
+    ("dotaccent", '\u{02D9}'),
+    ("dotlessi", '\u{0131}'),
+    ("dotlessj", '\u{0237}'),
+    ("dslash", '\u{0111}'),
+    ("e", '\u{0065}'),
+    ("eacute", '\u{00E9}'),
+    ("ebreve", '\u{0115}'),
+    ("ecaron", '\u{011B}'),
+    ("ecircumflex", '\u{00EA}'),
+    ("edieresis", '\u{00EB}'),
+    ("edot", '\u{0117}'),
+    ("edotaccent", '\u{0117}'),
+    ("egrave", '\u{00E8}'),
+    ("eight", '\u{0038}'),
+    ("ellipsis", '\u{2026}'),
+    ("emacron", '\u{0113}'),
+    ("emdash", '\u{2014}'),
+    ("endash", '\u{2013}'),
+    ("eng", '\u{014B}'),
+    ("eogonek", '\u{0119}'),
+    ("epsilon", '\u{03B5}'),
+    ("epsilontonos", '\u{03AD}'),
+    ("equal", '\u{003D}'),
+    ("estimated", '\u{212E}'),
+    ("eta", '\u{03B7}'),
+    ("etatonos", '\u{03AE}'),
+    ("eth", '\u{00F0}'),
+    ("exclam", '\u{0021}'),
+    ("exclamdbl", '\u{203C}'),
+    ("exclamdown", '\u{00A1}'),
+    ("f", '\u{0066}'),
+    ("ff", '\u{FB00}'),
+    ("ffi", '\u{FB03}'),
+    ("ffl", '\u{FB04}'),
+    ("fi", '\u{FB01}'),
+    ("figuredash", '\u{2012}'),
+    ("filledbox", '\u{25A0}'),
+    ("five", '\u{0035}'),
+    ("fl", '\u{FB02}'),
+    ("florin", '\u{0192}'),
+    ("four", '\u{0034}'),
+    ("fraction", '\u{2044}'),
+    ("franc", '\u{20A3}'),
+    ("g", '\u{0067}'),
+    ("gamma", '\u{03B3}'),
+    ("gbreve", '\u{011F}'),
+    ("gcedilla", '\u{0123}'),
+    ("gcircumflex", '\u{011D}'),
+    ("gcommaaccent", '\u{0123}'),
+    ("gdot", '\u{0121}'),
+    ("gdotaccent", '\u{0121}'),
+    ("germandbls", '\u{00DF}'),
+    ("grave", '\u{0060}'),
+    ("greater", '\u{003E}'),
+    ("greaterequal", '\u{2265}'),
+    ("guillemotleft", '\u{00AB}'),
+    ("guillemotright", '\u{00BB}'),
+    ("guilsinglleft", '\u{2039}'),
+    ("guilsinglright", '\u{203A}'),
+    ("h", '\u{0068}'),
+    ("hbar", '\u{0127}'),
+    ("hcircumflex", '\u{0125}'),
+    ("heart", '\u{2665}'),
+    ("house", '\u{2302}'),
+    ("hungarumlaut", '\u{02DD}'),
+    ("hyphen", '\u{002D}'),
+    ("i", '\u{0069}'),
+    ("iacute", '\u{00ED}'),
+    ("ibreve", '\u{012D}'),
+    ("icircumflex", '\u{00EE}'),
+    ("idieresis", '\u{00EF}'),
+    ("igrave", '\u{00EC}'),
+    ("ij", '\u{0133}'),
+    ("imacron", '\u{012B}'),
+    ("increment", '\u{2206}'),
+    ("infinity", '\u{221E}'),
+    ("integral", '\u{222B}'),
+    ("iogonek", '\u{012F}'),
+    ("iota", '\u{03B9}'),
+    ("iotadieresis", '\u{03CA}'),
+    ("iotadieresistonos", '\u{0390}'),
+    ("iotatonos", '\u{03AF}'),
+    ("itilde", '\u{0129}'),
+    ("j", '\u{006A}'),
+    ("jcircumflex", '\u{0135}'),
+    ("k", '\u{006B}'),
+    ("kappa", '\u{03BA}'),
+    ("kcedilla", '\u{0137}'),
+    ("kcommaaccent", '\u{0137}'),
+    ("kgreenlandic", '\u{0138}'),
+    ("l", '\u{006C}'),
+    ("lacute", '\u{013A}'),
+    ("lambda", '\u{03BB}'),
+    ("lcaron", '\u{013E}'),
+    ("lcedilla", '\u{013C}'),
+    ("lcommaaccent", '\u{013C}'),
+    ("ldot", '\u{0140}'),
+    ("less", '\u{003C}'),
+    ("lessequal", '\u{2264}'),
+    ("lira", '\u{20A4}'),
+    ("logicalnot", '\u{00AC}'),
+    ("longs", '\u{017F}'),
+    ("lozenge", '\u{25CA}'),
+    ("lslash", '\u{0142}'),
+    ("m", '\u{006D}'),
+    ("macron", '\u{00AF}'),
+    ("micro", '\u{00B5}'),
+    ("middot", '\u{00B7}'),
+    ("minus", '\u{2212}'),
+    ("minute", '\u{2032}'),
+    ("mu", '\u{00B5}'),
+    ("multiply", '\u{00D7}'),
+    ("n", '\u{006E}'),
+    ("nacute", '\u{0144}'),
+    ("napostrophe", '\u{0149}'),
+    ("nbspace", '\u{00A0}'),
+    ("ncaron", '\u{0148}'),
+    ("ncedilla", '\u{0146}'),
+    ("ncommaaccent", '\u{0146}'),
+    ("nine", '\u{0039}'),
+    ("nonbreakingspace", '\u{00A0}'),
+    ("notequal", '\u{2260}'),
+    ("ntilde", '\u{00F1}'),
+    ("nu", '\u{03BD}'),
+    ("numbersign", '\u{0023}'),
+    ("numero", '\u{2116}'),
+    ("o", '\u{006F}'),
+    ("oacute", '\u{00F3}'),
+    ("obreve", '\u{014F}'),
+    ("ocircumflex", '\u{00F4}'),
+    ("odblacute", '\u{0151}'),
+    ("odieresis", '\u{00F6}'),
+    ("oe", '\u{0153}'),
+    ("ogonek", '\u{02DB}'),
+    ("ograve", '\u{00F2}'),
+    ("ohungarumlaut", '\u{0151}'),
+    ("omacron", '\u{014D}'),
+    ("omega", '\u{03C9}'),
+    ("omega1", '\u{03D6}'),
+    ("omegatonos", '\u{03CE}'),
+    ("omicron", '\u{03BF}'),
+    ("omicrontonos", '\u{03CC}'),
+    ("one", '\u{0031}'),
+    ("onedotenleader", '\u{2024}'),
+    ("onehalf", '\u{00BD}'),
+    ("onequarter", '\u{00BC}'),
+    ("onesuperior", '\u{00B9}'),
+    ("onethird", '\u{2153}'),
+    ("openbullet", '\u{25E6}'),
+    ("ordfeminine", '\u{00AA}'),
+    ("ordmasculine", '\u{00BA}'),
+    ("oslash", '\u{00F8}'),
+    ("otilde", '\u{00F5}'),
+    ("overscore", '\u{00AF}'),
+    ("p", '\u{0070}'),
+    ("paragraph", '\u{00B6}'),
+    ("parenleft", '\u{0028}'),
+    ("parenright", '\u{0029}'),
+    ("partialdiff", '\u{2202}'),
+    ("percent", '\u{0025}'),
+    ("period", '\u{002E}'),
+    ("periodcentered", '\u{00B7}'),
+    ("perthousand", '\u{2030}'),
+    ("peseta", '\u{20A7}'),
+    ("phi", '\u{03C6}'),
+    ("phi1", '\u{03D5}'),
+    ("pi", '\u{03C0}'),
+    ("plus", '\u{002B}'),
+    ("plusminus", '\u{00B1}'),
+    ("product", '\u{220F}'),
+    ("psi", '\u{03C8}'),
+    ("q", '\u{0071}'),
+    ("question", '\u{003F}'),
+    ("questiondown", '\u{00BF}'),
+    ("quotedbl", '\u{0022}'),
+    ("quotedblbase", '\u{201E}'),
+    ("quotedblleft", '\u{201C}'),
+    ("quotedblright", '\u{201D}'),
+    ("quoteleft", '\u{2018}'),
+    ("quotereversed", '\u{201B}'),
+    ("quoteright", '\u{2019}'),
+    ("quotesinglbase", '\u{201A}'),
+    ("quotesingle", '\u{0027}'),
+    ("r", '\u{0072}'),
+    ("racute", '\u{0155}'),
+    ("radical", '\u{221A}'),
+    ("rcaron", '\u{0159}'),
+    ("rcedilla", '\u{0157}'),
+    ("rcommaaccent", '\u{0157}'),
+    ("registered", '\u{00AE}'),
+    ("rho", '\u{03C1}'),
+    ("ring", '\u{02DA}'),
+    ("s", '\u{0073}'),
+    ("sacute", '\u{015B}'),
+    ("scaron", '\u{0161}'),
+    ("scedilla", '\u{015F}'),
+    ("scircumflex", '\u{015D}'),
+    ("scommaaccent", '\u{0219}'),
+    ("second", '\u{2033}'),
+    ("section", '\u{00A7}'),
+    ("semicolon", '\u{003B}'),
+    ("seven", '\u{0037}'),
+    ("sfthyphen", '\u{00AD}'),
+    ("sigma", '\u{03C3}'),
+    ("sigma1", '\u{03C2}'),
+    ("six", '\u{0036}'),
+    ("slash", '\u{002F}'),
+    ("softhyphen", '\u{00AD}'),
+    ("space", '\u{0020}'),
+    ("spade", '\u{2660}'),
+    ("sterling", '\u{00A3}'),
+    ("summation", '\u{2211}'),
+    ("t", '\u{0074}'),
+    ("tau", '\u{03C4}'),
+    ("tbar", '\u{0167}'),
+    ("tcaron", '\u{0165}'),
+    ("tcedilla", '\u{0163}'),
+    ("tcommaaccent", '\u{0163}'),
+    ("theta", '\u{03B8}'),
+    ("theta1", '\u{03D1}'),
+    ("thorn", '\u{00FE}'),
+    ("three", '\u{0033}'),
+    ("threequarters", '\u{00BE}'),
+    ("threesuperior", '\u{00B3}'),
+    ("tilde", '\u{02DC}'),
+    ("tonos", '\u{0384}'),
+    ("trademark", '\u{2122}'),
+    ("triagdn", '\u{25BC}'),
+    ("triagup", '\u{25B2}'),
+    ("two", '\u{0032}'),
+    ("twodotenleader", '\u{2025}'),
+    ("twosuperior", '\u{00B2}'),
+    ("twothirds", '\u{2154}'),
+    ("u", '\u{0075}'),
+    ("uacute", '\u{00FA}'),
+    ("ubreve", '\u{016D}'),
+    ("ucircumflex", '\u{00FB}'),
+    ("udblacute", '\u{0171}'),
+    ("udieresis", '\u{00FC}'),
+    ("ugrave", '\u{00F9}'),
+    ("uhungarumlaut", '\u{0171}'),
+    ("umacron", '\u{016B}'),
+    ("underscore", '\u{005F}'),
+    ("uni20BA", '\u{20BA}'),
+    ("uogonek", '\u{0173}'),
+    ("upsilon", '\u{03C5}'),
+    ("upsilondieresis", '\u{03CB}'),
+    ("upsilondieresistonos", '\u{03B0}'),
+    ("upsilontonos", '\u{03CD}'),
+    ("uring", '\u{016F}'),
+    ("utilde", '\u{0169}'),
+    ("v", '\u{0076}'),
+    ("w", '\u{0077}'),
+    ("wcircumflex", '\u{0175}'),
+    ("whitecircle", '\u{25CB}'),
+    ("x", '\u{0078}'),
+    ("xi", '\u{03BE}'),
+    ("y", '\u{0079}'),
+    ("yacute", '\u{00FD}'),
+    ("ycircumflex", '\u{0177}'),
+    ("ydieresis", '\u{00FF}'),
+    ("yen", '\u{00A5}'),
+    ("z", '\u{007A}'),
+    ("zacute", '\u{017A}'),
+    ("zcaron", '\u{017E}'),
+    ("zdot", '\u{017C}'),
+    ("zdotaccent", '\u{017C}'),
+    ("zero", '\u{0030}'),
+    ("zeta", '\u{03B6}'),
+];
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "tests"
+)]
+mod tests {
+    use super::*;
+
+    fn name(n: &str) -> Option<String> {
+        let mut out = String::new();
+        push_glyph_name(n.as_bytes(), &mut out).then_some(out)
+    }
+
+    #[test]
+    fn glyph_list_is_sorted_and_unique() {
+        assert!(GLYPH_LIST.windows(2).all(|w| w[0].0.as_bytes() < w[1].0.as_bytes()));
+    }
+
+    #[test]
+    fn resolves_glyph_names() {
+        assert_eq!(name("A").as_deref(), Some("A"));
+        assert_eq!(name("Gbreve").as_deref(), Some("\u{11E}"));
+        assert_eq!(name("dotlessi").as_deref(), Some("\u{131}"));
+        assert_eq!(name("Idotaccent").as_deref(), Some("\u{130}"));
+        assert_eq!(name("scedilla").as_deref(), Some("\u{15F}"));
+        assert_eq!(name("Euro").as_deref(), Some("\u{20AC}"));
+        assert_eq!(name("afii10017").as_deref(), Some("\u{410}"));
+        assert_eq!(name("afii10071").as_deref(), Some("\u{451}"));
+        assert_eq!(name("omega").as_deref(), Some("\u{3C9}"));
+        assert_eq!(name("uni00E9").as_deref(), Some("\u{E9}"));
+        assert_eq!(name("uni00410042").as_deref(), Some("AB"));
+        assert_eq!(name("uniD83DDE00").as_deref(), Some("\u{1F600}"));
+        assert_eq!(name("u1F600").as_deref(), Some("\u{1F600}"));
+        assert_eq!(name("f_f_i").as_deref(), Some("ffi"));
+        assert_eq!(name("a.sc").as_deref(), Some("a"));
+        assert_eq!(name("g123"), None);
+        assert_eq!(name("uniD800"), None);
+        assert_eq!(name("uni00G1"), None);
+        assert_eq!(name(".notdef"), None);
+        assert_eq!(name("A_g12"), None);
+    }
+
+    #[test]
+    fn base_encodings() {
+        assert_eq!(BaseEncoding::WinAnsi.char(0x80), Some('\u{20AC}'));
+        assert_eq!(BaseEncoding::WinAnsi.char(0xF0), Some('\u{F0}'));
+        assert_eq!(BaseEncoding::WinAnsi.char(0x81), None);
+        assert_eq!(BaseEncoding::Standard.char(b'\''), Some('\u{2019}'));
+        assert_eq!(BaseEncoding::Standard.char(0xAE), Some('\u{FB01}'));
+        assert_eq!(BaseEncoding::Standard.char(0xF5), Some('\u{131}'));
+        assert_eq!(BaseEncoding::MacRoman.char(0x8A), Some('\u{E4}'));
+        assert_eq!(BaseEncoding::MacRoman.char(0xDE), Some('\u{FB01}'));
+        assert_eq!(BaseEncoding::MacRoman.char(0x41), Some('A'));
+        assert_eq!(BaseEncoding::MacRoman.char(0x0A), None);
+        assert_eq!(BaseEncoding::from_name(b"WinAnsiEncoding"), Some(BaseEncoding::WinAnsi));
+        assert_eq!(BaseEncoding::from_name(b"Custom"), None);
+    }
+}

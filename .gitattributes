@@ -1,0 +1,35 @@
+# Normalise every text file to LF in the repository and in working trees. This
+# matters on Windows runners: shell scripts and plist/desktop templates must not
+# be checked out with CRLF.
+* text=auto eol=lf
+
+*.sh text eol=lf
+*.py text eol=lf
+*.rs text eol=lf
+*.toml text eol=lf
+*.yml text eol=lf
+*.svg text eol=lf
+*.in text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets and fixtures: never touched by line-ending conversion or diffed
+# as text.
+*.pdf binary
+*.xlsx binary
+*.xlsm binary
+*.xls binary
+*.gguf binary
+*.icns binary
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.zip binary
+*.gz binary
+*.dmg binary
+
+# Generated, committed for reproducible (--locked) builds: collapsed in review
+# diffs and excluded from language statistics, but still diffable.
+Cargo.lock text eol=lf linguist-generated=true
