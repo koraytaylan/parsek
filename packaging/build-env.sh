@@ -17,7 +17,7 @@
 #     baseline. On older processors Parsek starts and reports that the model
 #     runtime needs AVX2 instead of crashing.
 #   * Windows: the C runtime is linked statically into both Rust and llama.cpp
-#     so the artifacts run without the Visual C++ redistributable. The two
+#     so the artifacts run without the Visual C++ redistributable. The three
 #     settings must always change together.
 #   * OpenMP is not used on any platform (parsek-llm disables it), so there is
 #     no libgomp/vcomp runtime dependency.
@@ -52,6 +52,9 @@ case "$target" in
     x86_64_baseline
     emit RUSTFLAGS -Ctarget-feature=+crt-static
     emit LLAMA_STATIC_CRT 1
+    # LLAMA_STATIC_CRT alone leaves CMake on /MD (policy CMP0091 selects the
+    # runtime from this variable, which the sys crate forwards to CMake).
+    emit CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded
     ;;
   aarch64-unknown-linux-gnu | aarch64-apple-darwin) ;;
   *) echo "error: unsupported target: $target" >&2; exit 1 ;;

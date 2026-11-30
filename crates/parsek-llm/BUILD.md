@@ -156,13 +156,15 @@ depend on the respective shared libraries at run time. The glibc baseline is
 that of the build image; build on the oldest distribution you support (or a
 manylinux-style image).
 
-**Windows (MSVC).** The sys crate builds llama.cpp with the **dynamic** CRT
-(`/MD`) unless `LLAMA_STATIC_CRT=1`; it must match Rust's CRT choice:
+**Windows (MSVC).** llama.cpp is built with the **dynamic** CRT (`/MD`) by
+default; its CRT must match Rust's choice:
 * default Rust (`/MD`): ship or require the Visual C++ 2015–2022
   redistributable (`vcruntime140.dll`, `msvcp140.dll`);
-* `RUSTFLAGS="-C target-feature=+crt-static"`: set `LLAMA_STATIC_CRT=1` as
-  well, otherwise the link mixes `/MT` and `/MD` objects (LNK2038 errors or
-  duplicate CRT state).
+* `RUSTFLAGS="-C target-feature=+crt-static"`: set `LLAMA_STATIC_CRT=1` and
+  `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` as well, otherwise the link mixes
+  `/MT` and `/MD` objects (LNK2038 and unresolved `__imp_` symbols). The first
+  variable alone is not enough: with CMake policy CMP0091, CMake takes the
+  runtime from the second and ignores the `/MT` flag the first one adds.
 `advapi32` is linked by the sys crate. The `windows-gnu` targets work too but
 are not the tested path.
 

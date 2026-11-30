@@ -95,8 +95,8 @@ Today that means:
   never depends on the build runner's CPU. On an older processor Parsek still starts and explains
   that the model runtime needs AVX2.
 - **Windows:** the C runtime is linked statically into both Rust and llama.cpp
-  (`-Ctarget-feature=+crt-static` together with `LLAMA_STATIC_CRT=1`), so no Visual C++
-  redistributable is required.
+  (`-Ctarget-feature=+crt-static` together with `LLAMA_STATIC_CRT=1` and
+  `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`), so no Visual C++ redistributable is required.
 - **aarch64 Linux:** llama.cpp targets plain ARMv8-A, the only portable level the build offers.
 - **OpenMP** is not used anywhere; there is no `libgomp`/`vcomp` runtime dependency.
 
