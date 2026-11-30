@@ -34,7 +34,9 @@ def cargo_metadata(manifest: Path, target: str | None) -> dict:
     cmd = ["cargo", "metadata", "--format-version", "1", "--locked", "--manifest-path", str(manifest)]
     if target:
         cmd += ["--filter-platform", target]
-    result = subprocess.run(cmd, check=True, capture_output=True, text=True)
+    # cargo writes UTF-8; Python would otherwise decode with the locale's code
+    # page, which on Windows cannot represent every author name.
+    result = subprocess.run(cmd, check=True, capture_output=True, encoding="utf-8")
     return json.loads(result.stdout)
 
 
