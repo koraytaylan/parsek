@@ -90,10 +90,12 @@ impl Package {
     /// [`Error::NotXlsx`], [`Error::Encrypted`], I/O errors, or
     /// [`Error::Malformed`] for damaged packages.
     pub(crate) fn open(path: &Path) -> Result<Package, Error> {
-        let mut file = File::open(path).map_err(|e| Error::io("opening the workbook", e))?;
-        if file.metadata().map_err(|e| Error::io("reading the workbook", e))?.is_dir() {
+        // Checked before opening: Windows refuses to open a folder as a file,
+        // which would be reported as a permission problem.
+        if path.is_dir() {
             return Err(Error::NotXlsx { hint: HINT_DIRECTORY });
         }
+        let mut file = File::open(path).map_err(|e| Error::io("opening the workbook", e))?;
         let mut head = [0u8; 512];
         let head_len = read_up_to(&mut file, &mut head)?;
         let head = &head[..head_len];
