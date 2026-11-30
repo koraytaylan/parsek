@@ -1,7 +1,7 @@
 name: CI
 
-# Pull requests and pushes to the two long-lived branches. `develop` and `main`
-# pushes also refresh the Rust build cache that pull requests restore from.
+# Pull requests and pushes to the two long-lived branches. Runs on `develop`
+# also refresh the Rust build cache that every other run restores from.
 on:
   pull_request:
   push:
@@ -58,9 +58,10 @@ jobs:
       - uses: ./.github/actions/setup-native
       - uses: ./.github/actions/setup-rust
         with:
-          # Only branch pushes write the cache: it is large (llama.cpp + GPUI),
-          # so pull requests restore it and never add their own copy.
-          save-cache: ${{ github.event_name == 'push' }}
+          # Only `develop` writes the cache: it is large (llama.cpp + GPUI) and
+          # the repository's cache storage is limited. `develop` is the default
+          # branch, so pull requests and `main` restore it from there.
+          save-cache: ${{ github.ref == 'refs/heads/develop' }}
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test

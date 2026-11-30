@@ -114,7 +114,9 @@ jobs:
         with:
           cache: ${{ inputs.use-cache }}
           save-cache: ${{ inputs.use-cache && github.ref == 'refs/heads/develop' }}
-          cache-key: release-${{ matrix.target }}
+          # The compiler flags are set after the cache is restored and CMake is
+          # not rebuilt when only they change, so they must be part of the key.
+          cache-key: release-${{ matrix.target }}-${{ hashFiles('packaging/build-env.sh') }}
 
       - name: Check that the runner builds the intended target
         run: |
