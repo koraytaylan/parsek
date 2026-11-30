@@ -76,7 +76,7 @@ fn selecting_a_missing_model_downloads_it_and_waiting_jobs_then_run() {
     h.send(Command::SelectModel(ModelId::new(REMOTE_ID)));
     h.send(Command::AddPaths(vec![h.invoice("c.pdf")]));
     h.events.job_id("c.pdf");
-    assert_eq!(script.started(), [REMOTE_ID]);
+    assert_eq!(script.wait_started(1), [REMOTE_ID]);
 
     // Let it finish: the waiting jobs start on their own.
     script.set(DownloadPlan::Succeed);
@@ -134,7 +134,7 @@ fn documents_for_a_selected_missing_model_start_one_download() {
     h.events.wait("downloading", |e| {
         matches!(remote_state(e), Some(InstallState::Downloading { .. })).then_some(())
     });
-    assert_eq!(script.started(), [REMOTE_ID]);
+    assert_eq!(script.wait_started(1), [REMOTE_ID]);
     assert_eq!(notices(&h, "so the documents can be processed"), 1);
     assert_eq!(notices(&h, "Choose a model"), 0);
 }

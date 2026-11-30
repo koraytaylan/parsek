@@ -605,6 +605,8 @@ pub struct DownloadScript {
     pub plan: Mutex<DownloadPlan>,
     /// Identifiers of every download started, in order.
     pub started: Mutex<Vec<String>>,
+    /// Notified whenever `started` grows.
+    start_signal: Condvar,
 }
 
 impl DownloadScript {
@@ -616,6 +618,20 @@ impl DownloadScript {
         self.started.lock().unwrap().clone()
     }
 
+    /// [`Self::started`] once it has at least `count` entries. The service
+    /// reports a download as running before its thread has called the script,
+    /// so an event alone does not guarantee an entry. Gives up after
+    /// [`TIMEOUT`], so that a download which never starts fails the test
+    /// instead of hanging it.
+    pub fn wait_started(&self, count: usize) -> Vec<String> {
+        let started = self.started.lock().unwrap();
+        let (started, _) = self
+            .start_signal
+            .wait_timeout_while(started, TIMEOUT, |started| started.len() < count)
+            .unwrap();
+        started.clone()
+    }
+
     fn run(
         &self,
         store: &Store,
@@ -623,8 +639,10 @@ impl DownloadScript {
         cancel: &AtomicBool,
         progress: &mut dyn FnMut(Progress),
     ) -> Result<(), parsek_models::Error> {
-        self.started.lock().unwrap().push(spec.id.clone());
+        // Read the plan first: once the start is visible, a test may change it.
         let plan = self.plan.lock().unwrap().clone();
+        self.started.lock().unwrap().push(spec.id.clone());
+        self.start_signal.notify_all();
         let total = spec.size_bytes;
         let step = |received| Progress {
             received_bytes: received,
