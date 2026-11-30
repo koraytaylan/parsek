@@ -61,6 +61,14 @@ unsafe extern "C" fn log_callback(
 
 /// Human-readable name of a GGUF `general.file_type` value, e.g. `"Q4_K - Medium"`.
 pub(crate) fn ftype_name(ftype: u32) -> String {
+    // `llama_ftype` is a C enum: unsigned with GCC and Clang, signed with MSVC.
+    // A value too large for the latter wraps to a negative, unknown one.
+    #[allow(
+        clippy::unnecessary_cast,
+        clippy::cast_possible_wrap,
+        reason = "which of the two applies depends on the target"
+    )]
+    let ftype = ftype as llama_cpp_sys_2::llama_ftype;
     // SAFETY: `llama_ftype_name` maps any value (unknown ones included) to a
     // pointer to a static NUL-terminated string.
     let name = unsafe { llama_cpp_sys_2::llama_ftype_name(ftype) };

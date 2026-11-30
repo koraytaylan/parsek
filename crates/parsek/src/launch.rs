@@ -108,6 +108,8 @@ fn bytes_to_path(bytes: Vec<u8>) -> Option<PathBuf> {
 mod tests {
     use super::*;
 
+    // Only the Unix tests below need it.
+    #[cfg(unix)]
     fn args(values: &[&str]) -> Vec<OsString> {
         values.iter().map(OsString::from).collect()
     }
