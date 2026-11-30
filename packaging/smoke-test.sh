@@ -61,7 +61,9 @@ case "$artifact" in
   *.tar.gz)
     tar -xzf "$artifact" -C "$work"
     dir="$(find "$work" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-    [ -x "$dir/bin/parsek" ] && [ -x "$dir/bin/parsek-cli" ] || pk_die "binaries missing from the tarball"
+    for f in parsek parsek-cli; do
+      [ -x "$dir/bin/$f" ] || pk_die "bin/$f missing from the tarball"
+    done
     for f in LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES install.sh README.txt; do
       [ -s "$dir/$f" ] || pk_die "$f missing from the tarball"
     done

@@ -69,6 +69,10 @@ jobs:
     runs-on: ${{ matrix.runner }}
     # Cold builds compile llama.cpp and GPUI from source.
     timeout-minutes: 120
+    # The run steps are bash; Windows runners would otherwise use PowerShell.
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
