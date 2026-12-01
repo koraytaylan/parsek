@@ -25,7 +25,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use parsek_extract::{
-    Document, Field, GenerateRequest, Generated, Generator, GeneratorError, Kind, Schema, Value,
+    Document, Field, Free, GenerateRequest, Generated, Generator, GeneratorError, Kind, Picked,
+    Schema, Stepper, Value,
 };
 use parsek_xlsx::{Cell, Column, Table, Workbook};
 use serde::{Deserialize, Serialize};
@@ -758,11 +759,20 @@ const SEED: u32 = 0x5eed;
 /// answer.
 pub struct LlamaGenerator {
     model: parsek_llm::Model,
+    /// Whether answers are written stepwise (see [`Generator::steps`]).
+    stepwise: bool,
 }
+
+/// Environment variable that turns stepwise answers off when set to `0`:
+/// the model then writes every answer in full, as it did before.
+pub const STEPWISE_VARIABLE: &str = "PARSEK_STEPWISE";
 
 impl fmt::Debug for LlamaGenerator {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("LlamaGenerator").field("model", self.model.description()).finish()
+        f.debug_struct("LlamaGenerator")
+            .field("model", self.model.description())
+            .field("stepwise", &self.stepwise)
+            .finish()
     }
 }
 
@@ -797,7 +807,8 @@ impl LlamaGenerator {
             info.total_layers,
             info.backend
         );
-        Ok(Self { model })
+        let stepwise = std::env::var_os(STEPWISE_VARIABLE).is_none_or(|value| value != "0");
+        Ok(Self { model, stepwise })
     }
 
     /// Facts about the loaded model.
@@ -848,6 +859,69 @@ impl Generator for LlamaGenerator {
             parsek_llm::Finish::Length => Ok(Generated { text: response.text, truncated: true }),
             parsek_llm::Finish::Stop => Ok(Generated { text: response.text, truncated: false }),
         }
+    }
+
+    fn steps<'a>(
+        &'a mut self,
+        system: &str,
+        user: &str,
+    ) -> Result<Option<Box<dyn Stepper + 'a>>, GeneratorError> {
+        if !self.stepwise {
+            return Ok(None);
+        }
+        let steps = self.model.steps(system, user).map_err(step_error)?;
+        Ok(Some(Box::new(LlamaStepper(steps))))
+    }
+}
+
+/// A stepwise answer of a llama.cpp model.
+struct LlamaStepper<'m>(parsek_llm::Steps<'m>);
+
+impl Stepper for LlamaStepper<'_> {
+    fn fixed(&mut self, text: &str) {
+        self.0.fixed(text);
+    }
+
+    fn choose(
+        &mut self,
+        options: &[&str],
+        min_listed: f32,
+        cancel: &AtomicBool,
+    ) -> Result<Picked, GeneratorError> {
+        match self.0.choose(options, min_listed, cancel).map_err(step_error)? {
+            parsek_llm::Choice::Listed { index, .. } => Ok(Picked::Listed(index)),
+            parsek_llm::Choice::Unlisted { written } => Ok(Picked::Unlisted { written }),
+        }
+    }
+
+    fn write(
+        &mut self,
+        free: Free,
+        max_chars: usize,
+        cancel: &AtomicBool,
+    ) -> Result<String, GeneratorError> {
+        let free = match free {
+            Free::Text => parsek_llm::Free::Text,
+            Free::Number => parsek_llm::Free::Number,
+        };
+        self.0.write(free, max_chars, cancel).map_err(step_error)
+    }
+}
+
+impl Drop for LlamaStepper<'_> {
+    fn drop(&mut self) {
+        log::debug!(
+            "stepwise answer: {} prompt tokens, {} model calls",
+            self.0.prompt_tokens(),
+            self.0.decode_calls()
+        );
+    }
+}
+
+fn step_error(error: parsek_llm::Error) -> GeneratorError {
+    match error {
+        parsek_llm::Error::Cancelled => GeneratorError::Cancelled,
+        other => GeneratorError::with_source(other.to_string(), other),
     }
 }
 

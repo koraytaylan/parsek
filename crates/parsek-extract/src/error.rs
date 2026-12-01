@@ -101,6 +101,12 @@ pub enum WarningKind {
     /// The ledger owner matches neither (or both) of the document's parties,
     /// so counterparty and direction could not be decided.
     OwnerNotFound,
+    /// The model wrote a date, number or identifier itself instead of
+    /// picking one of those read from the document.
+    Unlisted,
+    /// A date is printed with a day and a month that could be either way
+    /// round, and nothing else in the document settles the order.
+    AmbiguousDate,
 }
 
 /// A non-fatal finding the user should look at before accepting the records.

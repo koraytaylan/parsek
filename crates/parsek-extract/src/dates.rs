@@ -16,7 +16,7 @@
 
 use std::borrow::Cow;
 
-use crate::value::{ParseError, parse_date};
+use crate::value::{Date, ParseError, parse_date};
 
 /// Years outside this range are more likely section or version numbers.
 const YEARS: std::ops::RangeInclusive<u16> = 1900..=2199;
@@ -176,6 +176,83 @@ impl Cursor<'_> {
                 return;
             }
         }
+    }
+}
+
+/// A date found in a line: its byte range and how it reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Found {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) reading: Reading,
+}
+
+/// How a date reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reading {
+    /// One reading, either because the text leaves no doubt or because only
+    /// one of the two readings is a real date.
+    Certain(Date),
+    /// Day and month are both at most 12 and differ: either order is possible.
+    Open { day_first: Date, month_first: Date },
+}
+
+/// Every date of `line` with its byte range and reading, in order. It finds
+/// the same dates, with the same rules, as [`iso_dates`] rewrites.
+pub(crate) fn dates_in(line: &str) -> Vec<Found> {
+    let mut found = Vec::new();
+    let mut copied = 0;
+    let mut before = [None, None];
+    for (at, c) in line.char_indices() {
+        if at >= copied
+            && c.is_alphanumeric()
+            && !joined(before[1], before[0])
+            && let Some((len, reading)) = reading_at(&line[at..])
+        {
+            found.push(Found { start: at, end: at + len, reading });
+            copied = at + len;
+        }
+        before = [before[1], Some(c)];
+    }
+    found
+}
+
+/// The date starting at the beginning of `text`: its length in bytes and how
+/// it reads. Mirrors [`date_at`], which keeps the same shapes and checks.
+fn reading_at(text: &str) -> Option<(usize, Reading)> {
+    [numeric, day_first, month_first].iter().find_map(|shape| {
+        let mut cursor = Cursor { rest: text };
+        shape(&mut cursor)?;
+        let len = text.len() - cursor.rest.len();
+        let mut after = cursor.rest.chars();
+        if joined(after.next(), after.next()) {
+            return None;
+        }
+        let matched = &text[..len];
+        match parse_date(matched) {
+            Ok(date) => YEARS.contains(&date.year()).then_some((len, Reading::Certain(date))),
+            Err(ParseError::AmbiguousDate { .. }) => {
+                open_reading(matched).map(|reading| (len, reading))
+            }
+            Err(_) => None,
+        }
+    })
+}
+
+/// The two readings of an ambiguous date such as `03/04/2026`: day first and
+/// month first. A reading that is not a real date is dropped, and the other
+/// one then stands as certain.
+fn open_reading(text: &str) -> Option<Reading> {
+    let sep = text.chars().find(|c| !c.is_ascii_digit())?;
+    let parts: Vec<&str> = text.split(sep).collect();
+    let [first, second, year] = parts.as_slice() else { return None };
+    let first: u8 = first.parse().ok()?;
+    let second: u8 = second.parse().ok()?;
+    let year: u16 = year.parse().ok()?;
+    match (Date::new(year, second, first), Date::new(year, first, second)) {
+        (Some(day_first), Some(month_first)) => Some(Reading::Open { day_first, month_first }),
+        (Some(date), None) | (None, Some(date)) => Some(Reading::Certain(date)),
+        (None, None) => None,
     }
 }
 

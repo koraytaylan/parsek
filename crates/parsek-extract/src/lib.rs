@@ -24,13 +24,22 @@
 //! 3. **Budget**: the prompt is measured with the generator's tokenizer;
 //!    an output reserve is estimated from the schema; documents that do not
 //!    fit lose middle pages first, then middle lines, with a [`Warning`].
-//! 4. **Generation** with streaming [progress](extract) and cancellation.
-//! 5. **Validation**: strict JSON (with salvage of truncated answers),
+//! 4. **Stepwise answer** (when the document is not shortened and
+//!    [`Generator::steps`] is implemented): code reads the dates, numbers and
+//!    identifiers the text offers, applies the bookkeeping rules and writes the
+//!    JSON itself, every value with one possibility left included. Through a
+//!    [`Stepper`] the model only picks among the offered values, writes free
+//!    text, or writes a value of its own, which is then flagged. Otherwise the
+//!    model writes the whole answer as in step 5.
+//! 5. **Generation** with streaming [progress](extract) and cancellation.
+//! 6. **Validation**: strict JSON (with salvage of truncated answers),
 //!    per-kind parsing and normalisation, placeholder and length handling,
 //!    date plausibility, a **grounding check** that flags numbers, dates
 //!    and identifiers not printed in the document, and a **consistency
 //!    check** that flags related values contradicting each other (net + tax
 //!    ≠ total, quantity × unit price ≠ line amount, due before issue date).
+//!    A date printed with a day and a month that could be either way round
+//!    is flagged whichever way it was read.
 //!
 //! Values have one canonical text form ([`canonical`]) and a lenient inverse
 //! for human edits ([`parse_canonical`]).
@@ -98,6 +107,7 @@
 //! ```
 
 mod budget;
+mod candidates;
 mod concept;
 mod consistency;
 mod currency;
@@ -115,6 +125,8 @@ mod output;
 mod parties;
 mod prompt;
 mod schema;
+mod solver;
+mod stepwise;
 mod text;
 mod value;
 
@@ -122,13 +134,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub use concept::{Concept, concept, infer_kind};
 pub use error::{Error, Warning, WarningKind};
-pub use generator::{GenerateRequest, Generated, Generator, GeneratorError};
+pub use generator::{Free, GenerateRequest, Generated, Generator, GeneratorError, Picked, Stepper};
 pub use grammar::grammar;
 pub use parties::Parties;
 pub use prompt::{system_prompt, system_prompt_with};
 pub use schema::{Field, Granularity, Schema, resolve_granularity};
 pub use value::{Date, Kind, ParseError, Value, canonical, parse_canonical};
 
+use candidates::Candidates;
 use grounding::Evidence;
 use output::Validator;
 use prompt::PreparedDocument;
@@ -252,24 +265,39 @@ pub fn extract(
     );
     reporter.report(0.05);
 
-    let grammar = grammar(schema, granularity, options);
-    let request = GenerateRequest {
-        system: &system,
-        user: &plan.user,
-        grammar: &grammar,
-        max_tokens: plan.max_tokens,
-    };
     #[allow(clippy::cast_precision_loss, reason = "progress needs no precision")]
     let expected_chars = (plan.expected_output_tokens.max(1) * CHARS_PER_TOKEN) as f32;
     let mut streamed = 0usize;
-    let generated = generator
-        .generate(&request, cancel, &mut |piece| {
-            streamed += piece.len();
-            #[allow(clippy::cast_precision_loss, reason = "progress needs no precision")]
-            let x = streamed as f32 / expected_chars;
-            reporter.report((0.05 + 0.9 * x / (x + 0.25)).min(0.949));
-        })
-        .map_err(budget::generator_error)?;
+    let mut on_text = |piece: &str| {
+        streamed += piece.len();
+        #[allow(clippy::cast_precision_loss, reason = "progress needs no precision")]
+        let x = streamed as f32 / expected_chars;
+        reporter.report((0.05 + 0.9 * x / (x + 0.25)).min(0.949));
+    };
+    // A shortened document is answered the classic way: the stepwise answer
+    // offers values from the whole document, also from what the model cannot
+    // see.
+    let candidates = Candidates::new(prepared.pages());
+    let stepped = if plan.warning.is_none() {
+        let asked = Asked { system: &system, user: &plan.user, schema, granularity, options };
+        stepwise_answer(generator, &asked, &prepared, &candidates, cancel, &mut on_text)?
+    } else {
+        None
+    };
+    let (generated, unlisted) = if let Some(answer) = stepped {
+        (Generated { text: answer.text, truncated: false }, answer.unlisted)
+    } else {
+        let grammar = grammar(schema, granularity, options);
+        let request = GenerateRequest {
+            system: &system,
+            user: &plan.user,
+            grammar: &grammar,
+            max_tokens: plan.max_tokens,
+        };
+        let generated =
+            generator.generate(&request, cancel, &mut on_text).map_err(budget::generator_error)?;
+        (generated, Vec::new())
+    };
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
@@ -280,6 +308,7 @@ pub fn extract(
     );
 
     let raw = output::parse(&generated.text, generated.truncated)?;
+    let answered_rows = raw.rows.len();
     let evidence = Evidence::new(prepared.pages(), document.name);
     let validator = Validator::new(schema, &keys, granularity, options, evidence.latest_year());
     let validated = validator.validate(raw);
@@ -290,12 +319,116 @@ pub fn extract(
     }
     let mut warnings: Vec<Warning> = plan.warning.into_iter().collect();
     warnings.extend(validated.warnings);
+    // Row numbers of the answer are record numbers only when no row was
+    // left out.
+    if records.len() == answered_rows {
+        warnings.extend(unlisted.into_iter().map(|(record, field)| Warning {
+            kind: WarningKind::Unlisted,
+            record: Some(record),
+            field: Some(field),
+            message: validator.located(
+                record,
+                field,
+                "the model wrote this value itself; it is not one of the values read from \
+                 the document. Please check it.",
+            ),
+        }));
+    }
     warnings.extend(parties::derive(&mut records, &parties, schema, options.owner.as_deref()));
     warnings.extend(evidence.check(&records, &validator));
+    warnings.extend(open_date_warnings(&records, &candidates, &validator));
     let due_currency = consistency::due_currency(prepared.pages());
     warnings.extend(consistency::check(&records, schema, granularity, &validator, due_currency));
     reporter.report(1.0);
     Ok(Extraction { records, granularity, warnings, parties })
+}
+
+/// What the model is asked for one document.
+struct Asked<'a> {
+    system: &'a str,
+    user: &'a str,
+    schema: &'a Schema,
+    granularity: Granularity,
+    options: &'a Options,
+}
+
+/// The stepwise answer, or `None` when the document or the generator calls
+/// for the classic one.
+fn stepwise_answer(
+    generator: &mut dyn Generator,
+    asked: &Asked<'_>,
+    prepared: &PreparedDocument,
+    candidates: &Candidates,
+    cancel: &AtomicBool,
+    on_text: &mut dyn FnMut(&str),
+) -> Result<Option<stepwise::Answer>, Error> {
+    let solved = solver::solve(candidates);
+    if !stepwise::applies(asked.schema, asked.granularity, asked.options, &solved) {
+        return Ok(None);
+    }
+    let Some(mut stepper) =
+        generator.steps(asked.system, asked.user).map_err(budget::generator_error)?
+    else {
+        return Ok(None);
+    };
+    stepwise::answer(
+        &mut *stepper,
+        asked.schema,
+        asked.granularity,
+        asked.options,
+        prepared.name(),
+        candidates,
+        &solved,
+        cancel,
+        on_text,
+    )
+    .map(Some)
+    .map_err(budget::generator_error)
+}
+
+/// Warnings for date values the document prints with day and month that
+/// could be either way round (`03/04/2026`), unless the same date is also
+/// printed in a way that leaves no doubt. Whichever reading was taken, the
+/// document does not say that it is the right one, and no other check can
+/// tell. A date repeated on several rows is reported once per column.
+fn open_date_warnings(
+    records: &[Record],
+    candidates: &Candidates,
+    validator: &Validator<'_>,
+) -> Vec<Warning> {
+    let certain =
+        |date: Date| candidates.dates.iter().any(|m| m.swapped.is_none() && m.date == date);
+    let other_reading = |date: Date| {
+        candidates.dates.iter().find_map(|m| match m.swapped {
+            Some(swapped) if m.date == date => Some(swapped),
+            Some(swapped) if swapped == date => Some(m.date),
+            _ => None,
+        })
+    };
+    let mut warnings = Vec::new();
+    let mut reported: Vec<(usize, Date)> = Vec::new();
+    for (record, row) in records.iter().enumerate() {
+        for (field, value) in row.values.iter().enumerate() {
+            if let Value::Date(date) = *value
+                && !certain(date)
+                && let Some(other) = other_reading(date)
+                && !reported.contains(&(field, date))
+            {
+                reported.push((field, date));
+                let message = format!(
+                    "the document prints this date with a day and a month that could be either \
+                     way round; it could also be {other}. Please check it."
+                );
+                warnings.push(Warning {
+                    kind: WarningKind::AmbiguousDate,
+                    record: Some(record),
+                    field: Some(field),
+                    message: validator.located(record, field, &message),
+                });
+            }
+        }
+    }
+    warnings
 }
 
 /// `true` when [`Options::owner`] affects the result for `schema`: the

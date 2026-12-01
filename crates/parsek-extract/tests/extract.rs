@@ -885,6 +885,46 @@ fn dates_stay_as_printed_without_a_date_column() {
 }
 
 #[test]
+fn a_date_of_open_day_month_order_is_flagged_whichever_way_it_is_read() {
+    let schema = Schema {
+        fields: vec![Field::new("Date", Kind::Date), Field::new("Total", Kind::Number)],
+        granularity: Granularity::Auto,
+    };
+    let flagged = |pages: &[&str], answer: &str| {
+        let mut generator = Scripted::answer(answer);
+        let (result, _) = run(pages, &schema, &mut generator);
+        let warnings = result.unwrap().warnings;
+        let found: Vec<String> = warnings
+            .iter()
+            .filter(|w| w.kind == WarningKind::AmbiguousDate)
+            .map(|w| w.message.clone())
+            .collect();
+        (found, warnings.len())
+    };
+    let page = ["Invoice Date 03/04/2026\nTotal 10.00"];
+    for (answer, other) in [
+        (r#"{"rows":[{"Date":"2026-04-03","Total":10.00}]}"#, "2026-03-04"),
+        (r#"{"rows":[{"Date":"2026-03-04","Total":10.00}]}"#, "2026-04-03"),
+    ] {
+        let (found, all) = flagged(&page, answer);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(all, 1, "nothing else is wrong with it");
+        assert!(found[0].starts_with("“Date”: ") && found[0].contains(other), "{}", found[0]);
+    }
+    // The document settles the order itself, or prints the date beyond doubt as well.
+    let answer = r#"{"rows":[{"Date":"2026-04-03","Total":10.00}]}"#;
+    assert_eq!(flagged(&["Invoice Date 03/04/2026 (DD/MM/YYYY)\nTotal 10.00"], answer).0.len(), 0);
+    assert_eq!(
+        flagged(&["Invoice Date 03/04/2026\nDue 25/04/2026\nTotal 10.00"], answer).0.len(),
+        0
+    );
+    assert_eq!(
+        flagged(&["Invoice Date 03/04/2026\nIssued 3 April 2026\nTotal 10.00"], answer).0.len(),
+        0
+    );
+}
+
+#[test]
 fn one_ambiguous_date_keeps_every_date_as_printed() {
     // A mix of forms leads a model to prefer the rewritten date.
     let pages = ["Date 09-01-2026\nTotal 12.00", "Due 24-01-2026"];

@@ -260,6 +260,11 @@ impl PreparedDocument {
         }
     }
 
+    /// The sanitised file name.
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
     /// Number of pages.
     pub(crate) fn page_count(&self) -> usize {
         self.pages.len()

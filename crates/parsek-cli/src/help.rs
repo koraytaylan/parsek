@@ -28,6 +28,8 @@ Exit codes: 0 success, 1 failure (for extract: any document failed), 2 usage err
 Results are printed on standard output, progress and diagnostics on standard error.
 Set PARSEK_LOG=error|warn|info|debug|trace for log output. PARSEK_DATA_DIR overrides
 where models and the append history are kept.
+PARSEK_STEPWISE=0 makes the model write every answer in full instead of picking
+values read from the document.
 ";
 
 const MODELS: &str = "\
