@@ -268,8 +268,10 @@ mod tests {
     #[test]
     fn real_catalog_recommendations() {
         let specs = catalog();
-        let table: [(Option<u64>, Option<&str>); 7] = [
+        let table: [(Option<u64>, Option<&str>); 9] = [
             (Some(4 * GIB), None),
+            (Some(5 * GIB), Some("qwen3.5-0.8b-q4_k_m")),
+            (Some(6 * GIB), Some("qwen3.5-2b-q4_k_m")),
             (Some(8 * GIB), Some("qwen3.5-4b-q4_k_m")),
             (Some(16 * GIB), Some("gemma-4-12b-it-qat-q4_0")),
             (Some(32 * GIB), Some("gemma-4-12b-it-qat-q4_0")),

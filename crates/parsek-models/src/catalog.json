@@ -1,5 +1,5 @@
 {
-  "retrieved": "2026-11-30",
+  "retrieved": "2026-12-01",
   "models": [
     {
       "id": "qwen3.5-4b-q4_k_m",
@@ -17,7 +17,7 @@
     {
       "id": "granite-4.2-3b-q4_k_m",
       "name": "IBM Granite 4.2 3B",
-      "description": "IBM's compact 3B instruct model, with structured output in its training mix and 12 officially supported languages; the lightest and fastest option, best with simple invoices and English column headers (in a small synthetic check it left some columns empty when the headers were in another language).",
+      "description": "IBM's compact 3B instruct model, with structured output in its training mix and 12 officially supported languages; best with simple invoices and English column headers (in a small synthetic check it left some columns empty when the headers were in another language).",
       "parameters": "3B",
       "quantization": "Q4_K_M",
       "size_bytes": 2244011552,
@@ -26,6 +26,32 @@
       "license": "apache-2.0",
       "homepage": "https://huggingface.co/ibm-granite/granite-4.2-3b-GGUF",
       "context_tokens": 131072
+    },
+    {
+      "id": "qwen3.5-2b-q4_k_m",
+      "name": "Qwen3.5 2B",
+      "description": "Compact sibling of the 4B model: less than half the download and about twice as fast, with more mistakes; a good choice when memory or time is short.",
+      "parameters": "2B",
+      "quantization": "Q4_K_M",
+      "size_bytes": 1280835840,
+      "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf",
+      "license": "apache-2.0",
+      "homepage": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF",
+      "context_tokens": 262144
+    },
+    {
+      "id": "qwen3.5-0.8b-q4_k_m",
+      "name": "Qwen3.5 0.8B",
+      "description": "The smallest and fastest option; review every row (in a small synthetic check most documents had at least one wrong value, not always with a warning).",
+      "parameters": "0.8B",
+      "quantization": "Q4_K_M",
+      "size_bytes": 532517120,
+      "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0/Qwen3.5-0.8B-Q4_K_M.gguf",
+      "license": "apache-2.0",
+      "homepage": "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF",
+      "context_tokens": 262144
     },
     {
       "id": "qwen3.5-9b-q4_k_m",

@@ -8,7 +8,7 @@ Drop PDF invoices and bills onto a window. Parsek reads them with a language mod
 >
 > - **Verified:** every crate has hermetic unit and integration tests. macOS on Apple silicon is the only platform that has been built and run so far: the desktop application was driven end to end there through its window (model download, extraction, review, append, duplicate detection, quit). Workbooks written by Parsek were cross-checked with openpyxl.
 > - **Not verified yet:** the CI and release workflows (`.github/workflows/`) have never run, and neither have the Windows, Linux and Intel macOS builds. Workbooks written by Parsek have not been opened in Excel, Numbers or LibreOffice. Drag-and-drop from the file manager and the native file dialogs are implemented against the GPUI sources but were not exercised by automation.
-> - **Accuracy and speed.** There is no benchmark. Two small synthetic checks, neither of them a benchmark. The first: on four made-up invoices (English, German, Turkish) in one-row-per-document mode, IBM Granite 4.2 3B (Q4_K_M) extracted all ten fields of the default template correctly for each invoice (26 of 40 before the prompt was improved), at roughly 2 seconds per document on an Apple M3 Max with Metal; a 0.6B test model still made errors on the Turkish invoice, each of which raised a warning. The second, later and larger, compared three catalog models on nine synthetic cases (137 graded fields per model), including column names in another language than the document; its figures, which supersede an earlier 88-field round, are under [Model guidance from a small synthetic evaluation](#model-guidance-from-a-small-synthetic-evaluation). Small models make mistakes, which is why every extraction can be reviewed before it is written.
+> - **Accuracy and speed.** There is no benchmark. Two small synthetic checks, neither of them a benchmark. The first: on four made-up invoices (English, German, Turkish) in one-row-per-document mode, IBM Granite 4.2 3B (Q4_K_M) extracted all ten fields of the default template correctly for each invoice (26 of 40 before the prompt was improved), at roughly 2 seconds per document on an Apple M3 Max with Metal; a 0.6B test model still made errors on the Turkish invoice, each of which raised a warning. The second, later and larger, compared three catalog models on nine synthetic cases (137 graded fields per model), including column names in another language than the document; its figures, which supersede an earlier 88-field round, are under [Model guidance from a small synthetic evaluation](#model-guidance-from-a-small-synthetic-evaluation). A third, reproducible set of 14 synthetic documents compares the [small models](#small-models). Small models make mistakes, which is why every extraction can be reviewed before it is written.
 
 ## Contents
 
@@ -39,6 +39,7 @@ What the pipeline guarantees:
 - **Local only.** Inference runs in-process through [llama.cpp](https://github.com/ggml-org/llama.cpp). Parsek's own code opens network connections in one place only: the model downloader and the "add a model by URL" check (see [Privacy and security](#privacy-and-security)).
 - **Lossless, atomic workbook edits.** Parsek does not load and re-save your workbook through a spreadsheet library. Every ZIP entry that does not need to change is copied byte for byte, the few XML parts that do change are streamed through with untouched bytes passed along verbatim, and the result replaces the original with a single rename. If anything fails, the original file is left exactly as it was. Appends to the same file are serialised, also across processes that use Parsek.
 - **Grammar-constrained output.** The model is not asked politely to produce JSON: a GBNF grammar built from your column headers and column kinds restricts, token by token, what it can emit. The output always has the shape `{"rows":[…]}`, with every column as a key in order, and dates in `YYYY-MM-DD`.
+- <a id="dates-in-the-document"></a>**Dates in the document.** When the sheet has a date column, the model is shown the document's dates as `YYYY-MM-DD`, which small models otherwise often convert wrongly. If any date in the document could be read either way round (`05/06/2026`), all are left as printed. Values are still checked against the text as printed.
 - **Review before append.** Nothing is written to the workbook until you approve it, unless you turn on **Append automatically** in Settings; that setting applies only to documents with no warnings and no duplicate.
 - **Duplicate detection.** Each appended document is remembered by the SHA-256 of its bytes together with the workbook it went to. Adding the same file again, under any name, shows a "Duplicate" tag and a banner in review; the command-line tool skips it unless `--force` is given.
 
@@ -89,16 +90,18 @@ Nothing is signed with a developer certificate yet (signing is wired into the re
 | Linux aarch64 | Plain ARMv8-A; quantised models run slower than on a build tuned for the machine. |
 | GPU | Metal on Apple silicon only. The Linux and Windows release builds run on the CPU: the Vulkan, CUDA and ROCm back ends are opt-in cargo features that the release build does not enable. |
 | Memory | Enough for the model you choose; see [Models](#models). |
-| Disk | The size of the model files you download (2.0 to 18.0 GiB for the catalog, sizes as in [Models](#models)), plus the partial file while a download is running. |
+| Disk | The size of the model files you download (507 MiB to 18.0 GiB for the catalog, sizes as in [Models](#models)), plus the partial file while a download is running. |
 
 ## Models
 
-Parsek ships a curated catalog of GGUF instruct models. Sizes, SHA-256 digests and licences were read from the model host (Hugging Face) on 2026-11-30, and every address is pinned to a repository commit, so the bytes behind an entry cannot change. The catalog is data (`crates/parsek-models/src/catalog.json`), refreshed with a script rather than by hand; see [`crates/parsek-models/tools/README.md`](crates/parsek-models/tools/README.md).
+Parsek ships a curated catalog of GGUF instruct models. Sizes, SHA-256 digests and licences were read from the model host (Hugging Face) on 2026-12-01, and every address is pinned to a repository commit, so the bytes behind an entry cannot change. The catalog is data (`crates/parsek-models/src/catalog.json`), refreshed with a script rather than by hand; see [`crates/parsek-models/tools/README.md`](crates/parsek-models/tools/README.md).
 
 | Name | Id (for the CLI) | Parameters | Quantisation | Download | Licence | Comfortable from |
 | --- | --- | --- | --- | --- | --- | --- |
 | Qwen3.5 4B | `qwen3.5-4b-q4_k_m` | 4B | Q4_K_M | 2.8 GiB | apache-2.0 | 7.6 GiB RAM |
 | IBM Granite 4.2 3B | `granite-4.2-3b-q4_k_m` | 3B | Q4_K_M | 2.0 GiB | apache-2.0 | 6.7 GiB RAM |
+| Qwen3.5 2B | `qwen3.5-2b-q4_k_m` | 2B | Q4_K_M | 1.1 GiB | apache-2.0 | 5.5 GiB RAM |
+| Qwen3.5 0.8B | `qwen3.5-0.8b-q4_k_m` | 0.8B | Q4_K_M | 507 MiB | apache-2.0 | 4.7 GiB RAM |
 | Qwen3.5 9B | `qwen3.5-9b-q4_k_m` | 9B | Q4_K_M | 5.2 GiB | apache-2.0 | 10.7 GiB RAM |
 | IBM Granite 4.2 8B | `granite-4.2-8b-q4_k_m` | 8B | Q4_K_M | 4.9 GiB | apache-2.0 | 10.3 GiB RAM |
 | Gemma 4 12B (QAT) | `gemma-4-12b-it-qat-q4_0` | 12B | Q4_0 | 6.4 GiB | apache-2.0 | 12.2 GiB RAM |
@@ -107,7 +110,7 @@ Parsek ships a curated catalog of GGUF instruct models. Sizes, SHA-256 digests a
 
 The table is in the catalog's order, which is the order `parsek-cli models` prints: three memory tiers, for machines with about 8, 16 and 32 GB. Sizes are written as the app and the command-line tool write them: binary units, one decimal below 100 of a unit, cut off rather than rounded (a file of 2.09 GiB is "2.0 GiB"). The licence column is what the host reported; read the model's own page (linked from the models dialog) before relying on it.
 
-**The memory-fit rule.** A model needs its file size plus a cache estimate of 25 % of that size (at the 8192-token window the fit is judged for); it fits **comfortably** if that is at most your installed RAM minus the larger of 4 GiB and a quarter of the RAM, **tight** if at most RAM minus 2 GiB, and **too large** otherwise. The "Comfortable from" column applies this rule to each entry. The app **recommends** the comfortable catalog model with the largest file among those of at most 8 GiB: invoice extraction does not need the biggest model that fits, and an 18 GiB download with slow generation makes a poor first run, even on a large machine. By the formula above that means Qwen3.5 4B on an 8 GiB machine (IBM Granite 4.2 3B between about 6.7 and 7.6 GiB) and Gemma 4 12B (QAT) on a machine with 16 GiB or more; larger machines are never recommended more than that, and the larger models stay listed and selectable. If the machine's memory cannot be read, the fit is shown as unknown and nothing is recommended.
+**The memory-fit rule.** A model needs its file size plus a cache estimate of 25 % of that size (at the 8192-token window the fit is judged for); it fits **comfortably** if that is at most your installed RAM minus the larger of 4 GiB and a quarter of the RAM, **tight** if at most RAM minus 2 GiB, and **too large** otherwise. The "Comfortable from" column applies this rule to each entry. The app **recommends** the comfortable catalog model with the largest file among those of at most 8 GiB: invoice extraction does not need the biggest model that fits, and an 18 GiB download with slow generation makes a poor first run, even on a large machine. By the formula above that means Qwen3.5 4B on an 8 GiB machine (IBM Granite 4.2 3B between about 6.7 and 7.6 GiB, Qwen3.5 2B between about 5.5 and 6.7 GiB, Qwen3.5 0.8B between about 4.7 and 5.5 GiB) and Gemma 4 12B (QAT) on a machine with 16 GiB or more; larger machines are never recommended more than that, and the larger models stay listed and selectable. If the machine's memory cannot be read, the fit is shown as unknown and nothing is recommended.
 
 Parsek runs models with an 8192-token context window, or 16,384 tokens on machines with at least 16 GiB of RAM when the model still fits comfortably at that size; the model's own trained window is the upper limit.
 
@@ -135,6 +138,19 @@ This is a small synthetic evaluation, not a benchmark. It used nine synthetic ca
 The counterparty and direction columns were right for all three models in every owner case, because code decides them from the two party names the model reads (see **Your company** under [Preparing a workbook](#preparing-a-workbook)). IBM Granite 4.2 3B still left category and reference columns empty and misread an amount on the freight invoice; the misread was flagged by a warning each time. The catalog describes it accordingly: the lightest and fastest option, best with simple invoices and English column headers. Nine cases and three models say little about real invoices, and the evaluation's documents and scripts are not part of the repository; the figures come from the maintainers' evaluation notes and cannot be reproduced from this repository. An earlier, separate check, with a different set of documents and the ten default-template fields, is described in the status box at the top.
 
 A separate, smaller check looked only at the language of written values (see **Language of written values** under [Preparing a workbook](#preparing-a-workbook)). With the ledger language named in the prompt, on a Turkish-header ledger, Qwen3.5 4B wrote category and description in Turkish; Gemma 4 12B (QAT) wrote Turkish categories, but its descriptions stayed partly English; IBM Granite 4.2 3B was not affected by it. That is a small synthetic check, not a measurement.
+
+### Small models
+
+Qwen3.5 2B and 0.8B are for machines short of memory or time. This second evaluation can be run again (see [`crates/parsek-extract/eval/`](crates/parsek-extract/eval/)): 14 made-up documents in English, German, French and Turkish, 132 graded fields, on an Apple M3 Max with Metal and a release build of the command-line tool. It is small and synthetic, with clean text layers, and is not a benchmark.
+
+| Model | Download | Fields right | Documents with no mistake | Documents with a mistake and no warning | Median time per document |
+| --- | --- | --- | --- | --- | --- |
+| Qwen3.5 4B | 2.8 GiB | 129 of 132 | 12 of 14 | 1 | about 2.3 s |
+| IBM Granite 4.2 3B | 2.0 GiB | 119 of 132 | 6 of 14 | 5 | about 1.3 s |
+| Qwen3.5 2B | 1.1 GiB | 125 of 132 | 9 of 14 | 2 | about 1.1 s |
+| Qwen3.5 0.8B | 507 MiB | 114 of 132 | 3 of 14 | 3 | about 0.7 s |
+
+With Qwen3.5 0.8B most documents need a correction, so review every row and leave **Append automatically** off. The times are for one GPU-equipped machine; CPU-only machines were not measured. The nine-case figures above were taken before dates were shown to the model as `YYYY-MM-DD` (see [Dates in the document](#dates-in-the-document)).
 
 ### Custom models
 
@@ -242,7 +258,7 @@ Commands:
   models remove <id>        Delete a model's files (custom models are forgotten)
   models add <url>          Register a custom GGUF model by its https:// address
   models path               Print the folder models are stored in
-  text <file.pdf>           Print the text of a PDF as the model sees it
+  text <file.pdf>           Print the text read from a PDF
   inspect <workbook.xlsx>   Show a workbook's sheets and the detected table
   extract <file.pdf>...     Extract rows from PDFs and append them to a workbook
   init <new-workbook.xlsx>  Create a workbook with the default invoice columns
@@ -358,11 +374,11 @@ Models are in the `models` folder inside the data folder. `settings.json` holds 
 - **Long summaries are cut at their limit.** The grammar and the validation limit a description written by the model to 120 characters and a category, payment status or payment method to 40, so a long summary can end at the limit instead of at the end of the sentence. The limits apply to the model's output only; a value you type in review is limited only by Excel's cell limit of 32,767 characters.
 - **No calculation.** The model is told not to derive values. A "Total" that the document does not print stays empty; use a computed column for derived values.
 - **One document at a time.** There is a single inference worker; documents are queued, not processed in parallel.
-- **Small models make mistakes.** Misread amounts, swapped dates and wrongly split line items happen. Review exists for that. There is no benchmark; the only figures are the two small synthetic checks described in the status box and under [Models](#model-guidance-from-a-small-synthetic-evaluation). In the second, the smallest catalog model (IBM Granite 4.2 3B) still left category and reference columns empty and misread an amount on one invoice, flagged by a warning.
+- **Small models make mistakes.** Misread amounts, swapped dates and wrongly split line items happen. Review exists for that. There is no benchmark; the only figures are the small synthetic checks described in the status box, under [Small models](#small-models) and under [Models](#model-guidance-from-a-small-synthetic-evaluation). In the second, the smallest catalog model (IBM Granite 4.2 3B) still left category and reference columns empty and misread an amount on one invoice, flagged by a warning.
 - **Time-of-day columns** are filled with the extracted value as given and are not converted to Excel time values.
 - **Workbook formats.** Only `.xlsx` (and, untested, `.xlsm`). Rows are appended only below the data, never inserted above content such as free-form footers.
 - **Platforms.** Only macOS on Apple silicon has been built and run. The Windows, Linux and Intel macOS builds and the CI and release workflows have never run. Workbooks have not been opened in Excel, Numbers or LibreOffice. Drag-and-drop from the file manager and native file dialogs were not exercised by automation. Linux and Windows release builds run the model on the CPU. Windows on ARM is not built.
-- **Speed is not characterised.** It depends on the model, the document length and the hardware; there are no benchmarks, only the per-document times observed in the synthetic evaluation (about 2.6 to 9.3 seconds on one Apple M3 Max).
+- **Speed is not characterised.** It depends on the model, the document length and the hardware; there are no benchmarks, only the per-document times observed in the synthetic evaluations (about 0.7 to 9.3 seconds on one Apple M3 Max).
 
 ## Building from source
 

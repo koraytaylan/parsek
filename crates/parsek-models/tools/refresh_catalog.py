@@ -42,7 +42,27 @@ MODELS = [
         "3B",
         "Q4_K_M",
         "IBM's compact 3B instruct model, with structured output in its training mix and "
-        "12 officially supported languages; the lightest and fastest option, best with simple invoices and English column headers (in a small synthetic check it left some columns empty when the headers were in another language).",
+        "12 officially supported languages; best with simple invoices and English column headers (in a small synthetic check it left some columns empty when the headers were in another language).",
+    ),
+    (
+        "qwen3.5-2b-q4_k_m",
+        "Qwen3.5 2B",
+        "unsloth/Qwen3.5-2B-GGUF",
+        "Qwen3.5-2B-Q4_K_M.gguf",
+        "2B",
+        "Q4_K_M",
+        "Compact sibling of the 4B model: less than half the download and about twice as fast, "
+        "with more mistakes; a good choice when memory or time is short.",
+    ),
+    (
+        "qwen3.5-0.8b-q4_k_m",
+        "Qwen3.5 0.8B",
+        "unsloth/Qwen3.5-0.8B-GGUF",
+        "Qwen3.5-0.8B-Q4_K_M.gguf",
+        "0.8B",
+        "Q4_K_M",
+        "The smallest and fastest option; review every row (in a small synthetic check most "
+        "documents had at least one wrong value, not always with a warning).",
     ),
     (
         "qwen3.5-9b-q4_k_m",

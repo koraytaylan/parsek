@@ -31,13 +31,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   template is rendered faithfully, output is constrained by a grammar built from the sheet's columns,
   the KV cache is reused across documents, and x86-64 processors without the required instruction
   sets get a clear message instead of a crash. Nothing is sent anywhere except model downloads.
-- **Model catalog and store.** A curated, commit-pinned catalog of seven GGUF instruct models in
+- **Model catalog and store.** A curated, commit-pinned catalog of nine GGUF instruct models in
   three memory tiers with sizes, SHA-256 digests and licences read from the host, a memory-fit
   judgement and a recommended model for the machine (the largest comfortable model of at most
   8 GiB), custom models by `https://` address, and
   resumable, retrying, checksum- and header-verified downloads that trust the operating system's
   certificate store (so TLS-inspecting corporate proxies work). The catalog says that IBM Granite
-  4.2 3B is best with simple invoices and English column headers. Sizes are written by one rule in
+  4.2 3B is best with simple invoices and English column headers. Qwen3.5 2B (1.1 GiB) and 0.8B (507 MiB) are listed for machines short of memory or time; the 0.8B model needs every row reviewed. Sizes are written by one rule in
   the catalog table, the application and the command-line tool: binary units, one decimal below
   100 of a unit, cut off rather than rounded.
 - **Automatic model download.** Choosing a model that is not installed starts its download, and
@@ -45,6 +45,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   documents wait). A download the user cancelled or that failed is not restarted by itself until
   an explicit download, resume or retry, choosing the model again or retrying a failed document.
   With no model selected nothing is downloaded, and one notice asks the user to choose one.
+- **Dates shown to the model as `YYYY-MM-DD`.** When the sheet has a date column and no date in
+  the document could be read either way round, which keeps small models from garbling printed
+  dates such as `17.02.2026`.
 - **PDF reading.** Layout-preserving text extraction in pure Rust: reading order, table rows kept on
   one line, columns separated in proportion to their gaps, rotated text, filled-in form fields and
   invisible OCR text layers, with glyphs of one text operation never reordered. Input sizes, page

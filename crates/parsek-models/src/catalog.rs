@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn catalog_is_well_formed() {
         let models = catalog();
-        assert!((5..=7).contains(&models.len()), "{} models", models.len());
+        assert!((5..=9).contains(&models.len()), "{} models", models.len());
         let mut ids = HashSet::new();
         for spec in models {
             assert!(is_valid_id(&spec.id), "bad id {}", spec.id);
