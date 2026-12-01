@@ -14,7 +14,7 @@ Commands:
   models remove <id>        Delete a model's files (custom models are forgotten)
   models add <url>          Register a custom GGUF model by its https:// address
   models path               Print the folder models are stored in
-  text <file.pdf>           Print the text of a PDF as the model sees it
+  text <file.pdf>           Print the text read from a PDF
   inspect <workbook.xlsx>   Show a workbook's sheets and the detected table
   extract <file.pdf>...     Extract rows from PDFs and append them to a workbook
   init <new-workbook.xlsx>  Create a workbook with the default invoice columns
@@ -55,8 +55,9 @@ const TEXT: &str = "\
 Usage:
   parsek-cli text <file.pdf>
 
-Prints the layout text of the PDF exactly as the model sees it: lines in reading
-order, columns separated by spaces, pages separated by a line holding a form feed.
+Prints the layout text of the PDF: lines in reading order, columns separated by
+spaces, pages separated by a line holding a form feed. This is what the model
+reads, except that extraction may show it the dates as YYYY-MM-DD.
 ";
 
 const INSPECT: &str = "\

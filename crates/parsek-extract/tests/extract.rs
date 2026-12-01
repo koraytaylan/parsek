@@ -853,3 +853,45 @@ fn owner_changes_are_applied_without_the_model() {
     parsek_extract::apply_owner(&mut extraction, &schema, None);
     assert_eq!(extraction.records[0].values[2], Value::Null);
 }
+
+#[test]
+fn printed_dates_reach_the_model_as_iso() {
+    let page = "Invoice date: 17.02.2026\nDue 3 March 2026\nRef INV-2026.01.15\nPaid 14/06/2026\n\
+                Total 12.00";
+    let answer = r#"{"rows":[{"Date":"2026-02-17","Invoice No":"INV-2026.01.15","Vendor":null,"Net":null,"VAT":null,"Total":12,"Currency":null,"Paid":null}]}"#;
+    let mut generator = Scripted::answer(answer);
+    let (result, _) = run(&[page], &ledger_schema(), &mut generator);
+    let user = &generator.requests[0].1;
+    assert!(
+        user.contains(
+            "Invoice date: 2026-02-17\nDue 2026-03-03\nRef INV-2026.01.15\nPaid 2026-06-14"
+        ),
+        "{user}"
+    );
+    // Values are checked against the document as printed, not as shown.
+    assert_eq!(result.unwrap().warnings, []);
+}
+
+#[test]
+fn dates_stay_as_printed_without_a_date_column() {
+    let schema = Schema {
+        fields: vec![Field::new("Total", Kind::Number)],
+        granularity: Granularity::PerDocument,
+    };
+    let mut generator = Scripted::answer(r#"{"rows":[{"Total":12}]}"#);
+    let (result, _) = run(&["Date 17.02.2026\nTotal 12.00"], &schema, &mut generator);
+    result.unwrap();
+    assert!(generator.requests[0].1.contains("Date 17.02.2026"));
+}
+
+#[test]
+fn one_ambiguous_date_keeps_every_date_as_printed() {
+    // A mix of forms leads a model to prefer the rewritten date.
+    let pages = ["Date 09-01-2026\nTotal 12.00", "Due 24-01-2026"];
+    let answer = r#"{"rows":[{"Date":null,"Invoice No":null,"Vendor":null,"Net":null,"VAT":null,"Total":12,"Currency":null,"Paid":null}]}"#;
+    let mut generator = Scripted::answer(answer);
+    let (result, _) = run(&pages, &ledger_schema(), &mut generator);
+    result.unwrap();
+    let user = &generator.requests[0].1;
+    assert!(user.contains("Date 09-01-2026") && user.contains("Due 24-01-2026"), "{user}");
+}

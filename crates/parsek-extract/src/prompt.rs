@@ -6,6 +6,10 @@
 //! runtime that keeps the system message's KV cache pays for it once per
 //! session rather than once per document.
 //!
+//! When the sheet has a date column and the document has no date of open
+//! day/month order, its dates are rewritten as `YYYY-MM-DD` in the user
+//! message (see `dates`).
+//!
 //! Both the column headers (from a user's workbook) and the document text
 //! are untrusted. Headers and examples are sanitised to single-line labels
 //! and embedded as JSON strings; document text keeps its line structure but
@@ -25,6 +29,7 @@ use std::fmt::Write as _;
 use crate::Document;
 use crate::Options;
 use crate::concept::Concept;
+use crate::dates::iso_dates;
 use crate::error::Error;
 use crate::json::quote;
 use crate::language::ledger_language;
@@ -224,7 +229,10 @@ pub(crate) enum Selection {
 #[derive(Debug)]
 pub(crate) struct PreparedDocument {
     name: String,
+    /// The text as printed; what values are checked against.
     pages: Vec<String>,
+    /// The text the model reads.
+    shown: Vec<String>,
 }
 
 impl PreparedDocument {
@@ -238,7 +246,18 @@ impl PreparedDocument {
         if pages.iter().all(|p| p.trim().is_empty()) {
             return Err(Error::EmptyDocument);
         }
-        Ok(Self { name: sanitize_label(document.name, MAX_NAME_CHARS), pages })
+        let shown = pages.clone();
+        Ok(Self { name: sanitize_label(document.name, MAX_NAME_CHARS), pages, shown })
+    }
+
+    /// Shows the model the document's dates as `YYYY-MM-DD`, unless any page
+    /// has one whose day/month order is open (see [`iso_dates`]);
+    /// [`Self::pages`] keeps them as printed.
+    pub(crate) fn show_iso_dates(&mut self) {
+        let rewritten: Vec<_> = self.pages.iter().map(|p| iso_dates(p)).collect();
+        if rewritten.iter().all(|page| !page.ambiguous) {
+            self.shown = rewritten.into_iter().map(|page| page.text.into_owned()).collect();
+        }
     }
 
     /// Number of pages.
@@ -246,29 +265,29 @@ impl PreparedDocument {
         self.pages.len()
     }
 
-    /// The sanitised page texts.
+    /// The sanitised page texts, as printed.
     pub(crate) fn pages(&self) -> &[String] {
         &self.pages
     }
 
-    /// Total length of the page texts in bytes.
+    /// Total length of the shown page texts in bytes.
     pub(crate) fn text_len(&self) -> usize {
-        self.pages.iter().map(String::len).sum()
+        self.shown.iter().map(String::len).sum()
     }
 
     /// Units (lines, long lines split) of the first page.
     pub(crate) fn head_units(&self) -> Vec<&str> {
-        self.pages.first().map(|p| units(p)).unwrap_or_default()
+        self.shown.first().map(|p| units(p)).unwrap_or_default()
     }
 
     /// Units of the last page.
     pub(crate) fn tail_units(&self) -> Vec<&str> {
-        self.pages.last().map(|p| units(p)).unwrap_or_default()
+        self.shown.last().map(|p| units(p)).unwrap_or_default()
     }
 
     /// The user message for `selection`.
     pub(crate) fn render(&self, selection: Selection) -> String {
-        let n = self.pages.len();
+        let n = self.shown.len();
         let mut out = String::with_capacity(self.text_len().min(1 << 20) + 128);
         let _ = writeln!(
             out,
@@ -301,18 +320,18 @@ impl PreparedDocument {
         };
         match selection {
             Selection::All => {
-                for (index, page) in self.pages.iter().enumerate() {
+                for (index, page) in self.shown.iter().enumerate() {
                     page_header(&mut out, index);
                     push_text(&mut out, page);
                 }
             }
             Selection::FirstPages(kept) => {
-                for (index, page) in self.pages.iter().enumerate().take(kept) {
+                for (index, page) in self.shown.iter().enumerate().take(kept) {
                     page_header(&mut out, index);
                     push_text(&mut out, page);
                 }
                 omitted_pages(&mut out, kept, n.saturating_sub(2));
-                if let Some(last) = self.pages.last() {
+                if let Some(last) = self.shown.last() {
                     page_header(&mut out, n - 1);
                     push_text(&mut out, last);
                 }

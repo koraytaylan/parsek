@@ -101,6 +101,7 @@ mod budget;
 mod concept;
 mod consistency;
 mod currency;
+mod dates;
 mod error;
 #[cfg(test)]
 mod gbnf;
@@ -229,8 +230,11 @@ pub fn extract(
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
-    let prepared = PreparedDocument::new(document)?;
+    let mut prepared = PreparedDocument::new(document)?;
     let schema = &*effective_schema(schema);
+    if schema.fields.iter().any(|f| f.kind == Kind::Date) {
+        prepared.show_iso_dates();
+    }
     let granularity = resolve_granularity(schema);
     let keys = column_keys(schema);
     let mut reporter = Progress { started: false, last: 0.0, sink: progress };
