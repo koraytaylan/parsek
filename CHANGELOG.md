@@ -28,8 +28,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   codes.
 - **Local extraction.** A GGUF language model runs on your machine through llama.cpp (Metal on Apple
   silicon, CPU elsewhere; Vulkan, CUDA and ROCm as opt-in build features). The model's own chat
-  template is rendered faithfully, output is constrained by a grammar built from the sheet's columns,
-  the KV cache is reused across documents, and x86-64 processors without the required instruction
+  template is rendered faithfully, output is constrained by a grammar built from the sheet's columns
+  (unless Parsek writes the answer itself, see **Stepwise answers**), the KV cache is reused across documents, and x86-64 processors without the required instruction
   sets get a clear message instead of a crash. Nothing is sent anywhere except model downloads.
 - **Model catalog and store.** A curated, commit-pinned catalog of nine GGUF instruct models in
   three memory tiers with sizes, SHA-256 digests and licences read from the host, a memory-fit
@@ -124,3 +124,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Documentation:** `README.md`, `docs/ARCHITECTURE.md`, `docs/DEPENDENCIES.md` and
   `docs/TROUBLESHOOTING.md`, including model guidance from a small synthetic evaluation (nine
   cases, 137 fields per model, not a benchmark) of three catalog models.
+- **Stepwise answers.** Where it can, Parsek writes the answer itself and the model only picks among
+  the values read from the document: every date, number and identifier-like token, and the
+  currencies, narrowed by three bookkeeping rules (due date not before the issue date, net + tax =
+  total, quantity × unit price = line amount). It applies to sheets with one row per document, and
+  to sheets with one row per line item when the item-line rule holds and it is clear which column
+  takes the line amount; otherwise the model writes the whole answer as before. When the model gives
+  all offered values less than 5 % probability together, it may write the value itself; the cell
+  then carries the warning "the model wrote this value itself; it is not one of the values read from
+  the document. Please check it." `PARSEK_STEPWISE=0` turns stepwise answers off. On the `first` set
+  of the evaluation (14 documents, 132 fields), with stepwise answers off and on, Gemma 4 12B stayed
+  at 132 fields right, Qwen3.5 4B went from 129 to 130, IBM Granite 4.2 3B from 119 to 126, Qwen3.5
+  2B from 125 to 132 and Qwen3.5 0.8B from 114 to 129; the median time per document went from 4.0 s
+  to 1.6 s, 2.2 s to 1.1 s, 1.3 s to 0.5 s, 1.1 s to 0.5 s and 0.7 s to 0.3 s. The other two sets
+  are in the README under Small models.
+- **Ambiguous dates are flagged.** A date printed with a day and a month that could be either way
+  round (`03/04/2026`) now gets a warning that names the other reading, whichever way it was read,
+  unless the document settles the order itself (a pattern such as `DD/MM/YYYY`, another date whose
+  order is certain, or the same date written out).
+- **Evaluation script.** `crates/parsek-extract/eval/evaluate.py` now has three synthetic sets:
+  `first` (14 documents, 132 fields), `new` (7 documents, 60 fields) and `hard` (6 documents that
+  break one of the rules on purpose, 52 fields). `--classic` runs the same sets with
+  `PARSEK_STEPWISE=0`, so the model writes every answer in full.
