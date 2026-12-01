@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use parsek_llm::{Error, Finish, Gpu, Model, ModelOptions, Request};
+use parsek_llm::{Choice, Error, Finish, Free, Gpu, Model, ModelOptions, Request};
 
 const SYSTEM: &str = "You extract data from invoices. Answer with JSON only.";
 const INVOICE: &str = "ACME Tools GmbH\nInvoice 2024-117\nDate: 14 March 2024\n\
@@ -324,4 +324,150 @@ fn models_can_be_dropped_and_reloaded_on_the_cpu() {
         let response = run(&mut model, &request(SYSTEM, "Say hi.", Some("root ::= \"hi\"")));
         assert_eq!(response.text, "hi");
     }
+}
+
+/// The amounts of the invoice's lines and total, with the closing brace.
+const AMOUNTS: [&str; 3] = ["49.00}", "24.00}", "12.50}"];
+
+/// The amount grammar of the stepwise tests: the same answers as `AMOUNTS`.
+const AMOUNT_GRAMMAR: &str = r#"root ::= "{\"total\":" ("49.00" | "24.00" | "12.50") "}""#;
+
+#[test]
+fn stepwise_choice_is_listed_within_three_calls() {
+    let Some(mut model) = load_model() else { return };
+    let cancel = AtomicBool::new(false);
+    let mut steps = model.steps(SYSTEM, INVOICE).unwrap();
+    steps.fixed("{\"total\":");
+    let choice = steps.choose(&AMOUNTS, 0.0, &cancel).unwrap();
+    assert!(steps.decode_calls() <= 3, "{}", steps.decode_calls());
+    assert!(
+        matches!(choice, Choice::Listed { index: 0, probability } if probability > 0.0 && probability <= 1.0),
+        "{choice:?}"
+    );
+}
+
+#[test]
+fn a_single_option_costs_no_model_call() {
+    let Some(mut model) = load_model() else { return };
+    let cancel = AtomicBool::new(false);
+    let mut steps = model.steps(SYSTEM, INVOICE).unwrap();
+    let choice = steps.choose(&["{\"total\":"], 0.0, &cancel).unwrap();
+    assert_eq!(choice, Choice::Listed { index: 0, probability: 1.0 });
+    assert_eq!(steps.decode_calls(), 0);
+}
+
+#[test]
+fn free_text_is_written_by_the_model() {
+    let Some(mut model) = load_model() else { return };
+    let cancel = AtomicBool::new(false);
+    let mut steps = model.steps(SYSTEM, INVOICE).unwrap();
+    steps.fixed("{\"vendor\":\"");
+    let vendor = steps.write(Free::Text, 64, &cancel).unwrap();
+    assert!(!vendor.is_empty() && !vendor.contains('"'), "{vendor:?}");
+    assert!(vendor.contains("ACME"), "{vendor:?}");
+}
+
+#[test]
+fn free_text_is_cut_to_the_character_limit() {
+    let Some(mut model) = load_model() else { return };
+    let cancel = AtomicBool::new(false);
+    let mut steps = model.steps(SYSTEM, INVOICE).unwrap();
+    steps.fixed("{\"vendor\":\"");
+    let vendor = steps.write(Free::Text, 4, &cancel).unwrap();
+    assert!(!vendor.is_empty() && vendor.chars().count() <= 4, "{vendor:?}");
+}
+
+#[test]
+fn an_unlisted_answer_is_reported_and_the_value_is_still_written() {
+    let Some(mut model) = load_model() else { return };
+    let cancel = AtomicBool::new(false);
+    let mut steps = model.steps(SYSTEM, INVOICE).unwrap();
+    steps.fixed("{\"total\":");
+    let choice = steps.choose(&["7.00}", "8.00}"], 0.5, &cancel).unwrap();
+    assert!(matches!(choice, Choice::Unlisted { .. }), "{choice:?}");
+    let number = steps.write(Free::Number, 24, &cancel).unwrap();
+    assert!(number.starts_with("49"), "{number:?}");
+}
+
+#[test]
+fn without_a_minimum_the_same_choice_is_listed() {
+    let Some(mut model) = load_model() else { return };
+    let cancel = AtomicBool::new(false);
+    let mut steps = model.steps(SYSTEM, INVOICE).unwrap();
+    steps.fixed("{\"total\":");
+    let choice = steps.choose(&["7.00}", "8.00}"], 0.0, &cancel).unwrap();
+    assert!(matches!(choice, Choice::Listed { .. }), "{choice:?}");
+}
+
+#[test]
+fn invalid_options_are_rejected() {
+    let Some(mut model) = load_model() else { return };
+    let cancel = AtomicBool::new(false);
+    let mut steps = model.steps(SYSTEM, INVOICE).unwrap();
+    assert!(matches!(steps.choose(&[], 0.0, &cancel), Err(Error::InvalidPrompt(_))));
+    assert!(matches!(steps.choose(&["a", "ab"], 0.0, &cancel), Err(Error::InvalidPrompt(_))));
+}
+
+#[test]
+fn cancelled_choice_returns_cancelled_and_the_model_still_answers() {
+    let Some(mut model) = load_model() else { return };
+    let cancelled = AtomicBool::new(true);
+    {
+        let mut steps = model.steps(SYSTEM, INVOICE).unwrap();
+        steps.fixed("{\"total\":");
+        let result = steps.choose(&["49.00}", "24.00}"], 0.0, &cancelled);
+        assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
+    }
+    let response = run(&mut model, &request(SYSTEM, INVOICE, None));
+    assert!(response.completion_tokens > 0);
+}
+
+#[test]
+fn the_model_is_usable_after_a_stepwise_answer() {
+    let grammar = Some(AMOUNT_GRAMMAR);
+    let fresh = {
+        let Some(mut model) = load_model() else { return };
+        run(&mut model, &request(SYSTEM, INVOICE, grammar)).text
+    };
+    let Some(mut model) = load_model() else { return };
+    let cancel = AtomicBool::new(false);
+    {
+        let mut steps = model.steps(SYSTEM, INVOICE).unwrap();
+        steps.fixed("{\"vendor\":\"");
+        let _ = steps.write(Free::Text, 8, &cancel).unwrap();
+    }
+    let first = run(&mut model, &request(SYSTEM, INVOICE, grammar));
+    let second = run(&mut model, &request(SYSTEM, INVOICE, grammar));
+    assert_eq!(first.text, fresh);
+    assert_eq!(second.text, fresh);
+}
+
+#[test]
+fn stepwise_choice_picks_what_generation_picks() {
+    let Some(mut model) = load_model() else { return };
+    let cancel = AtomicBool::new(false);
+    let generated = run(&mut model, &request(SYSTEM, INVOICE, Some(AMOUNT_GRAMMAR))).text;
+    let mut steps = model.steps(SYSTEM, INVOICE).unwrap();
+    steps.fixed("{\"total\":");
+    let Choice::Listed { index, .. } = steps.choose(&AMOUNTS, 0.0, &cancel).unwrap() else {
+        panic!("the choice must be listed");
+    };
+    assert_eq!(generated, format!("{{\"total\":{}", AMOUNTS[index]));
+}
+
+#[test]
+fn a_whole_small_answer_takes_few_model_calls() {
+    let Some(mut model) = load_model() else { return };
+    let cancel = AtomicBool::new(false);
+    let mut steps = model.steps(SYSTEM, INVOICE).unwrap();
+    steps.fixed("{\"vendor\":\"");
+    let vendor = steps.write(Free::Text, 64, &cancel).unwrap();
+    steps.fixed("\",\"date\":");
+    let date = steps.choose(&["\"2024-03-14\",", "\"2024-03-15\","], 0.0, &cancel).unwrap();
+    steps.fixed("\"total\":");
+    let total = steps.choose(&AMOUNTS, 0.0, &cancel).unwrap();
+    assert!(matches!(date, Choice::Listed { .. }), "{date:?}");
+    assert!(matches!(total, Choice::Listed { .. }), "{total:?}");
+    assert!(steps.decode_calls() < 12, "{}", steps.decode_calls());
+    assert!(vendor.contains("ACME"), "{vendor:?}");
 }

@@ -23,6 +23,7 @@ use std::io::Read;
 use std::num::NonZeroU32;
 use std::ops::Range;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -42,6 +43,7 @@ use crate::added::AddedTokens;
 use crate::ffi::{self, Engine};
 use crate::logging::capture_errors;
 use crate::options::{GpuPlan, ModelOptions, batch_sizes, effective_context};
+use crate::steps::{self, TokenClasses};
 use crate::template::{self, ChatFormat, Layout, Layouts, Part, SpecialTokens};
 use crate::utf8::Utf8Assembler;
 use crate::{Error, gbnf, threads};
@@ -155,17 +157,19 @@ pub struct Response {
 /// Do not keep a `Model` in a `static`, and join the worker thread that owns
 /// it before returning from `main` or calling [`std::process::exit`].
 pub struct Model {
-    engine: Engine,
+    pub(crate) engine: Engine,
     layouts: Layouts,
-    info: ModelInfo,
+    pub(crate) info: ModelInfo,
     /// Tokens whose keys/values are in the cache, at positions `0..len`.
-    cached: Vec<LlamaToken>,
-    batch: LlamaBatch<'static>,
-    batch_capacity: usize,
+    pub(crate) cached: Vec<LlamaToken>,
+    pub(crate) batch: LlamaBatch<'static>,
+    pub(crate) batch_capacity: usize,
     /// Reused buffer for full-vocabulary sampling.
     candidates: Vec<LlamaTokenData>,
     /// Added-token texts that message content must not produce.
-    added: AddedTokens,
+    pub(crate) added: AddedTokens,
+    /// Stepwise decoding: per token, whether free text may contain it; built on first use.
+    token_classes: Option<Arc<TokenClasses>>,
 }
 
 impl fmt::Debug for Model {
@@ -263,7 +267,20 @@ impl Model {
             batch_capacity,
             candidates: Vec::new(),
             added,
+            token_classes: None,
         })
+    }
+
+    /// Stepwise decoding: the token classes of both kinds of free value,
+    /// built the first time they are needed.
+    pub(crate) fn token_classes(&mut self) -> Arc<TokenClasses> {
+        let engine = &self.engine;
+        let classes = self.token_classes.get_or_insert_with(|| {
+            let vocab = engine.model().vocab();
+            let count = usize::try_from(engine.model().n_vocab()).unwrap_or(0);
+            Arc::new(steps::build_token_classes(&vocab, count))
+        });
+        Arc::clone(classes)
     }
 
     /// The context window in tokens (prompt + generated output).
@@ -432,7 +449,11 @@ impl Model {
     /// and the content is split inside every occurrence (see the `added`
     /// module). A BOS token is prepended when the vocabulary wants one and the
     /// template did not already emit it.
-    fn tokenize_prompt(&self, system: &str, user: &str) -> Result<Vec<LlamaToken>, Error> {
+    pub(crate) fn tokenize_prompt(
+        &self,
+        system: &str,
+        user: &str,
+    ) -> Result<Vec<LlamaToken>, Error> {
         check_text(system, "system prompt")?;
         check_text(user, "user message")?;
         let system = system.trim();
@@ -572,7 +593,7 @@ fn grammar_allows(grammar: &mut LlamaSampler, token: LlamaToken, logit: f32) -> 
 }
 
 /// Index of the first maximal finite logit (llama.cpp's greedy semantics).
-fn argmax(logits: &[f32]) -> Option<usize> {
+pub(crate) fn argmax(logits: &[f32]) -> Option<usize> {
     let mut best: Option<(usize, f32)> = None;
     for (index, &logit) in logits.iter().enumerate() {
         if logit.is_nan() {
@@ -586,7 +607,7 @@ fn argmax(logits: &[f32]) -> Option<usize> {
 }
 
 /// Converts a vocabulary index to a token id (vocabularies are < 2³¹).
-fn token_at(index: usize) -> LlamaToken {
+pub(crate) fn token_at(index: usize) -> LlamaToken {
     LlamaToken::new(i32::try_from(index).unwrap_or(i32::MAX))
 }
 
@@ -619,7 +640,7 @@ fn reusable_prefix(cached: &[LlamaToken], prompt: &[LlamaToken]) -> usize {
 }
 
 /// Trims the KV cache to the reusable prefix of `prompt` and returns its length.
-fn reuse_cached_prefix(
+pub(crate) fn reuse_cached_prefix(
     context: &mut LlamaContext<'_>,
     cached: &mut Vec<LlamaToken>,
     prompt: &[LlamaToken],
@@ -648,7 +669,7 @@ fn reuse_cached_prefix(
     keep
 }
 
-fn add_to_batch(
+pub(crate) fn add_to_batch(
     batch: &mut LlamaBatch<'_>,
     token: LlamaToken,
     position: usize,
@@ -660,7 +681,7 @@ fn add_to_batch(
 }
 
 /// Decodes `batch`; on failure the cache and its bookkeeping are cleared.
-fn decode(
+pub(crate) fn decode(
     context: &mut LlamaContext<'_>,
     batch: &mut LlamaBatch<'_>,
     cached: &mut Vec<LlamaToken>,
@@ -680,7 +701,7 @@ fn decode(
     })
 }
 
-fn count_u32(n: usize) -> u32 {
+pub(crate) fn count_u32(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
@@ -695,7 +716,7 @@ fn check_text(text: &str, what: &str) -> Result<(), Error> {
 }
 
 /// Tokenizes message content so that it can only produce ordinary tokens.
-fn tokenize_content(
+pub(crate) fn tokenize_content(
     vocab: &LlamaVocab<'_>,
     added: &AddedTokens,
     text: &str,

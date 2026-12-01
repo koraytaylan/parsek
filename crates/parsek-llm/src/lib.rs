@@ -37,6 +37,10 @@
 //! * **Quiet.** llama.cpp/ggml logging is routed into the `log` facade at
 //!   `debug`/`trace` level under the target `llama.cpp`; nothing is written to
 //!   stdout or stderr.
+//! * **Stepwise answers.** [`Model::steps`] lets the caller write the parts of an
+//!   answer it already knows; the model is asked only where the answer decides
+//!   (which of a few texts comes next, or a free value), so most tokens need no
+//!   model call of their own.
 //! * **Threads.** Generation uses the performance cores, prompt processing all
 //!   logical CPUs (heuristics documented on [`ModelOptions::threads`]).
 //!
@@ -77,6 +81,7 @@ mod gbnf;
 mod logging;
 mod model;
 mod options;
+mod steps;
 mod template;
 mod threads;
 mod utf8;
@@ -84,6 +89,7 @@ mod utf8;
 pub use error::Error;
 pub use model::{Finish, Model, ModelInfo, Request, Response};
 pub use options::{DEFAULT_CONTEXT_TOKENS, Gpu, MIN_CONTEXT_TOKENS, ModelOptions};
+pub use steps::{Choice, Free, Steps};
 pub use template::ChatFormat;
 
 #[cfg(test)]

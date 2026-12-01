@@ -45,6 +45,9 @@ pub enum Error {
     InvalidPrompt(String),
     /// llama.cpp failed in an unexpected way.
     Backend(String),
+    /// The cancellation flag was raised during a stepwise answer
+    /// ([`crate::Steps`]).
+    Cancelled,
 }
 
 impl fmt::Display for Error {
@@ -72,6 +75,7 @@ impl fmt::Display for Error {
             Self::InvalidGrammar(reason) => write!(f, "The output grammar is invalid: {reason}."),
             Self::InvalidPrompt(reason) => write!(f, "The prompt is invalid: {reason}."),
             Self::Backend(reason) => write!(f, "The inference engine failed: {reason}."),
+            Self::Cancelled => f.write_str("Generation was cancelled."),
         }
     }
 }
