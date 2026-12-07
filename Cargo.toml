@@ -44,7 +44,7 @@ minijinja-contrib = { version = "3.1", default-features = false, features = ["py
 # parsek (desktop app)
 # 0.12.0 depends on a gpui-pre snapshot that uses an unstable std API and does
 # not build on stable Rust; see docs/DEPENDENCIES.md before bumping.
-gpui-kit = "0.11.0"
+gpui-kit = "0.12.0"
 winresource = { version = "0.1.34", default-features = false }
 # parsek-pdf
 hayro-syntax = { version = "0.9", default-features = false, features = ["std"] }
